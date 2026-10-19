@@ -1,0 +1,93 @@
+{
+  "appId": "com.vela.pdfreader",
+  "productName": "VELA PDF Reader",
+  "copyright": "Copyright © 2026 Omier Mohamed Islam",
+  "compression": "maximum",
+  "asar": true,
+  "npmRebuild": false,
+  "electronLanguages": [
+    "en-US",
+    "fr",
+    "ar"
+  ],
+  "directories": {
+    "output": "release",
+    "buildResources": "build"
+  },
+  "files": [
+    "package.json",
+    "dist/**/*",
+    "!dist/**/*.map",
+    "dist-electron/**/*",
+    "!dist-electron/**/*.map",
+    "build/icon.png"
+  ],
+  "extraMetadata": {
+    "main": "dist-electron/main.js"
+  },
+  "fileAssociations": [
+    {
+      "ext": "pdf",
+      "name": "PDF Document",
+      "description": "PDF Document",
+      "mimeType": "application/pdf",
+      "role": "Viewer",
+      "icon": "build/icon.png"
+    }
+  ],
+  "win": {
+    "executableName": "VELA",
+    "artifactName": "VELA-Setup-${version}.${ext}",
+    "signAndEditExecutable": false,
+    "icon": "build/icon.png",
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      },
+      {
+        "target": "portable",
+        "arch": [
+          "x64"
+        ]
+      }
+    ]
+  },
+  "mac": {
+    "category": "public.app-category.productivity",
+    "icon": "build/icon.png",
+    "darkModeSupport": true,
+    "artifactName": "VELA-${version}-mac.${ext}",
+    "target": [
+      "dmg",
+      "zip"
+    ]
+  },
+  "linux": {
+    "category": "Office",
+    "icon": "build/icon.png",
+    "artifactName": "VELA-${version}-linux.${ext}",
+    "target": [
+      "AppImage",
+      "deb"
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "VELA",
+    "uninstallDisplayName": "VELA PDF Reader",
+    "runAfterFinish": true,
+    "deleteAppDataOnUninstall": false,
+    "installerIcon": "build/icon.png",
+    "uninstallerIcon": "build/icon.png"
+  },
+  "portable": {
+    "artifactName": "VELA-Portable-${version}.${ext}"
+  }
+}
