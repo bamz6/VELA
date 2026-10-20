@@ -1,0 +1,44 @@
+name: Release VELA Windows App
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: ''
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Run verification test suite
+        run: npm test
+
+      - name: Package native Windows desktop binaries
+        run: npm run electron:build
+
+      - name: Publish GitHub Release Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/VELA-Setup-*.exe
+            release/VELA-Portable-*.exe
+            release/VELA-Setup.exe
+            release/SHA256SUMS.txt
+            release/latest.json
+          draft: false
+          prerelease: false
+          generate_release_notes: true

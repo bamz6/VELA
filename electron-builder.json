@@ -5,6 +5,7 @@
   "compression": "maximum",
   "asar": true,
   "npmRebuild": false,
+  "publish": null,
   "electronLanguages": [
     "en-US",
     "fr",
@@ -20,7 +21,9 @@
     "!dist/**/*.map",
     "dist-electron/**/*",
     "!dist-electron/**/*.map",
-    "build/icon.png"
+    "build/icon.png",
+    "build/icon.ico",
+    "build/file-icon.ico"
   ],
   "extraMetadata": {
     "main": "dist-electron/main.js"
@@ -32,14 +35,13 @@
       "description": "PDF Document",
       "mimeType": "application/pdf",
       "role": "Viewer",
-      "icon": "build/icon.png"
+      "icon": "build/file-icon.ico"
     }
   ],
   "win": {
     "executableName": "VELA",
     "artifactName": "VELA-Setup-${version}.${ext}",
-    "signAndEditExecutable": false,
-    "icon": "build/icon.png",
+    "icon": "build/icon.ico",
     "target": [
       {
         "target": "nsis",
@@ -84,8 +86,9 @@
     "uninstallDisplayName": "VELA PDF Reader",
     "runAfterFinish": true,
     "deleteAppDataOnUninstall": false,
-    "installerIcon": "build/icon.png",
-    "uninstallerIcon": "build/icon.png"
+    "installerIcon": "build/icon.ico",
+    "uninstallerIcon": "build/icon.ico",
+    "installerHeaderIcon": "build/icon.ico"
   },
   "portable": {
     "artifactName": "VELA-Portable-${version}.${ext}"

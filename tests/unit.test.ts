@@ -304,10 +304,25 @@ console.log('=== VELA PDF Reader Test Suite ===\n');
   // compression maximum
   assert.equal(builderConfig.compression, 'maximum', 'compression must be maximum');
 
-  // fileAssociations has pdf
+  // win.icon must end with .ico
+  assert.ok(builderConfig.win?.icon?.endsWith('.ico'), 'win.icon must be a .ico file');
+  assert.equal(builderConfig.win?.icon, 'build/icon.ico');
+
+  // signAndEditExecutable: false must be removed so icon is embedded
+  assert.equal(builderConfig.win?.signAndEditExecutable, undefined, 'signAndEditExecutable false must be removed');
+
+  // publish must be null or none (no auto-update or telemetry)
+  assert.ok(builderConfig.publish === null || builderConfig.publish === 'none', 'publish must be null or none');
+
+  // fileAssociations has pdf with file-icon.ico
   const pdfAssoc = builderConfig.fileAssociations?.find((fa: any) => fa.ext === 'pdf');
   assert.ok(pdfAssoc, 'fileAssociations must register .pdf extension');
   assert.equal(pdfAssoc.role, 'Viewer');
+  assert.equal(pdfAssoc.icon, 'build/file-icon.ico');
+
+  // nsis icons
+  assert.equal(builderConfig.nsis?.installerIcon, 'build/icon.ico');
+  assert.equal(builderConfig.nsis?.uninstallerIcon, 'build/icon.ico');
 
   // files whitelist must not bundle tests, dev-samples, scripts or markdown docs
   const filesList: string[] = builderConfig.files || [];
@@ -317,7 +332,7 @@ console.log('=== VELA PDF Reader Test Suite ===\n');
     assert.ok(!pattern.includes('scripts'), 'files whitelist must not contain scripts');
   }
 
-  console.log('  Passed: electron-builder.json passes all NSIS, compression, fileAssociation and whitelist invariants.');
+  console.log('  Passed: electron-builder.json passes all NSIS, .ico icons, compression, fileAssociation and whitelist invariants.');
 }
 
 // -------------------------------------------------------------

@@ -4,6 +4,47 @@ VELA is a fast, distraction-free native desktop PDF reader designed for scholarl
 
 ---
 
+## Download
+
+- **Latest Windows Installer**: [Download VELA-Setup.exe](https://github.com/itsisleeem/VELA/releases/latest/download/VELA-Setup.exe)
+- **All Release Assets**: [GitHub Releases](https://github.com/itsisleeem/VELA/releases/latest) (Includes standalone portable executable and checksums)
+
+---
+
+## Windows SmartScreen Notice
+
+The installer is currently not code-signed with an expensive commercial certificate. When you launch the installer on Windows 10/11, Windows SmartScreen may show:
+> **"Windows protected your PC"**
+
+To install:
+1. Click **"More info"**
+2. Click **"Run anyway"**
+
+VELA is 100% offline, contains zero telemetry or background network calls, and all code is fully open-source.
+
+---
+
+## Verifying the Download Integrity
+
+To verify that your downloaded binary has not been corrupted or altered, compare its SHA-256 hash against `SHA256SUMS.txt`:
+
+```cmd
+certutil -hashfile VELA-Setup-1.0.0.exe SHA256
+```
+
+Compare the printed hash with the value recorded in `SHA256SUMS.txt` or `latest.json`.
+
+---
+
+## Uninstalling Without Losing Data
+
+VELA's NSIS installer is configured with `deleteAppDataOnUninstall: false`. 
+When you uninstall VELA via Windows Settings or Control Panel:
+- The application binaries and shortcuts are cleanly removed.
+- Your reading history, bookmarks, notes, and library in `%APPDATA%\VELA` are **never deleted**, so your notes and progress remain safe if you re-install or upgrade in the future.
+
+---
+
 ## Features
 
 - **Blazing Fast & Low Memory**: Continuous virtualized viewport renders only active pages in the DOM, keeping memory minimal (~50 MB RSS) even on 2,500+ page manuscripts.
@@ -53,10 +94,24 @@ build-windows-app.bat
 The output executables are created in the `release/` directory:
 1. `release/VELA-Setup-1.0.0.exe` — Full Windows NSIS installer (creates Start Menu & Desktop shortcuts).
 2. `release/VELA-Portable-1.0.0.exe` — Standalone portable executable requiring no installation.
+3. `release/VELA-Setup.exe` — Direct unversioned installer copy for static website links.
+4. `release/SHA256SUMS.txt` — SHA-256 verification hashes.
+5. `release/latest.json` — Release metadata and file size specs.
 
 ---
 
-## Data Storage & Backup
+## GitHub Release Automation
+
+To publish a new release automatically using the GitHub Actions workflow (`.github/workflows/release.yml`):
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+---
+
+## Data Storage & Backup Locations
 
 - **Windows Installed Location**:
   `%APPDATA%\VELA` (e.g., `C:\Users\<YourUsername>\AppData\Roaming\VELA`)
@@ -76,31 +131,3 @@ The output executables are created in the `release/` directory:
 3. Select **VELA PDF Reader** from the list.
 4. Check the box **"Always use this app to open .pdf files"** and click **OK**.
 5. Alternatively, open Windows **Settings** → **Apps** → **Default apps** → search for `.pdf` and choose **VELA**.
-
----
-
-## Uninstalling Without Losing Data
-
-VELA's NSIS installer is configured with `deleteAppDataOnUninstall: false`. 
-When you uninstall VELA via Windows Settings or Control Panel:
-- The application binaries and shortcuts are cleanly removed.
-- Your reading history, bookmarks, notes, and library in `%APPDATA%\VELA` are **never deleted**, so your notes and progress remain safe if you re-install or upgrade in the future.
-
----
-
-## Code Signing & Windows SmartScreen
-
-When distributing an unsigned installer, Windows SmartScreen may display an alert ("Windows protected your PC / Unknown Publisher"). Users can click **"More info"** → **"Run anyway"** to launch.
-
-To sign VELA with an Authenticode or EV Certificate in the future, configure the following fields in `electron-builder.json`:
-
-```json
-/*
-"win": {
-  "certificateFile": "path/to/certificate.pfx",
-  "certificatePassword": "YOUR_PASSWORD"
-  // Or for cloud signing (e.g., Azure Trusted Signing):
-  // "azureSignOptions": { ... }
-}
-*/
-```

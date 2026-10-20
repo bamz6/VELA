@@ -721,11 +721,29 @@ function isAuthorizedSender(event: Electron.IpcMainEvent | Electron.IpcMainInvok
   return frameUrl.startsWith(devServerUrl) || frameUrl.startsWith('file://');
 }
 
+async function resolveWindowIcon(): Promise<string | undefined> {
+  const candidatePaths = [
+    path.join(__dirname, '../build/icon.ico'),
+    path.join(__dirname, '../build/icon.png'),
+    path.join(process.resourcesPath, 'build/icon.ico'),
+    path.join(process.resourcesPath, 'build/icon.png'),
+    path.join(process.resourcesPath, 'app/build/icon.ico'),
+    path.join(process.resourcesPath, 'app/build/icon.png'),
+  ];
+  for (const candidate of candidatePaths) {
+    if (await checkFileExists(candidate)) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
 // ==========================================
 // Window Creation (Async State Loading)
 // ==========================================
 async function createWindow(): Promise<void> {
   const state = await loadWindowState();
+  const windowIcon = await resolveWindowIcon();
 
   mainWindow = new BrowserWindow({
     x: state.x,
@@ -738,6 +756,7 @@ async function createWindow(): Promise<void> {
     frame: false,
     titleBarStyle: 'hidden',
     title: 'VELA',
+    icon: windowIcon,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -800,16 +819,37 @@ async function createWindow(): Promise<void> {
     return { action: 'deny' };
   });
 
-  // Navigation guard: block navigating away from app origin
+  // Navigation guard: allow only dev server origin in dev; in production allow only the exact URL of dist/index.html
   mainWindow.webContents.on('will-navigate', (event, navigationUrl) => {
-    const devServerUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3000';
-    if (!navigationUrl.startsWith(devServerUrl) && !navigationUrl.startsWith('file://')) {
+    if (process.env.VITE_DEV_SERVER_URL) {
+      try {
+        const navOrigin = new URL(navigationUrl).origin;
+        const devOrigin = new URL(process.env.VITE_DEV_SERVER_URL).origin;
+        if (navOrigin === devOrigin) {
+          return;
+        }
+      } catch {}
       event.preventDefault();
+      return;
     }
+
+    // In production, allow ONLY the exact URL of dist/index.html
+    const exactProdUrl = pathToFileURL(path.resolve(__dirname, '../dist/index.html')).href;
+    if (navigationUrl === exactProdUrl) {
+      return;
+    }
+
+    // Block every other URL, including any other file:// URLs (e.g. dropped PDF files)
+    event.preventDefault();
   });
 
   mainWindow.webContents.on('will-attach-webview', (event) => {
     event.preventDefault();
+  });
+
+  // Set isRendererReady = false on did-start-loading and navigation so queued files wait for renderer-ready
+  mainWindow.webContents.on('did-start-loading', () => {
+    isRendererReady = false;
   });
 
   // Deny all unnecessary permissions (camera, microphone, geolocation, etc.)
@@ -833,6 +873,7 @@ async function createWindow(): Promise<void> {
 
   // Crash and responsiveness handlers
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    isRendererReady = false;
     writeToLog('CRASH', `render-process-gone: reason=${details.reason}, exitCode=${details.exitCode}`);
     if (mainWindow && !mainWindow.isDestroyed()) {
       dialog
@@ -847,6 +888,7 @@ async function createWindow(): Promise<void> {
         })
         .then(({ response }) => {
           if (response === 0) {
+            isRendererReady = false;
             mainWindow?.reload();
           } else {
             app.quit();

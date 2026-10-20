@@ -1,6 +1,8 @@
 node_modules/
 build/*
 !build/icon.png
+!build/icon.ico
+!build/file-icon.ico
 dist/
 dist-electron/
 release/

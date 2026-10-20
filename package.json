@@ -16,11 +16,13 @@
     "build": "vite build && tsc -p tsconfig.electron.json && node -e \"require('fs').writeFileSync('dist-electron/package.json', JSON.stringify({type:'commonjs'}))\"",
     "electron:dev": "concurrently -n \"vite,electron\" -c \"blue,magenta\" \"vite --port=3000 --host=0.0.0.0\" \"node scripts/dev-electron.cjs\"",
     "electron:build": "npm run build && electron-builder --win",
+    "postelectron:build": "node scripts/make-release-info.cjs",
     "electron:dir": "npm run build && electron-builder --win --dir",
     "preview": "vite preview",
     "clean": "rm -rf dist dist-electron release",
     "lint": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
-    "test": "tsx tests/unit.test.ts"
+    "test": "tsx tests/unit.test.ts",
+    "measure": "node scripts/measure-ram.cjs"
   },
   "dependencies": {},
   "devDependencies": {
@@ -40,6 +42,7 @@
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "pdfjs-dist": "^6.4.299",
+    "png-to-ico": "^3.0.2",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "sharp": "^0.35.5",
