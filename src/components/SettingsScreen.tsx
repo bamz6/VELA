@@ -6,7 +6,8 @@ import {
   Database,
   RotateCcw,
   Download,
-  Info
+  Info,
+  FileText
 } from 'lucide-react';
 import { VelaLogo } from './VelaLogo';
 
@@ -15,13 +16,15 @@ interface SettingsScreenProps {
   onUpdateSettings: (newSettings: Partial<AppSettings>) => void;
   onClearHistory: () => void;
   onExportNotes: () => void;
+  onExportAllNotes?: () => void;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   settings,
   onUpdateSettings,
   onClearHistory,
-  onExportNotes
+  onExportNotes,
+  onExportAllNotes
 }) => {
   const accentColors: { id: AccentColor; name: string; hex: string }[] = [
     { id: 'indigo', name: 'Indigo Aura', hex: '#6366f1' },
@@ -53,7 +56,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         {/* Appearance Section */}
         <section className="space-y-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <Palette className="w-4 h-4 text-indigo-400" />
+            <Palette className="w-4 h-4 text-accent-400" />
             <span>Appearance & Theme</span>
           </div>
 
@@ -96,7 +99,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     onClick={() => onUpdateSettings({ paperTone: tone.id })}
                     className={`p-3 rounded-lg border text-left flex flex-col justify-between transition-all ${
                       settings.paperTone === tone.id
-                        ? 'border-indigo-500 ring-1 ring-indigo-500 bg-white/[0.06]'
+                        ? 'border-accent-500 ring-1 ring-accent-500 bg-white/[0.06]'
                         : 'border-white/[0.06] bg-[#161c29]/60 hover:bg-white/[0.04]'
                     }`}
                   >
@@ -120,7 +123,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         {/* Reading Experience Section */}
         <section className="space-y-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <BookOpen className="w-4 h-4 text-indigo-400" />
+            <BookOpen className="w-4 h-4 text-accent-400" />
             <span>Reading Behavior</span>
           </div>
 
@@ -134,12 +137,17 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <select
                 value={settings.defaultZoom}
                 onChange={(e) => onUpdateSettings({ defaultZoom: Number(e.target.value) })}
-                className="bg-[#161c29] border border-white/[0.1] text-slate-200 rounded px-3 py-1 outline-none text-xs"
+                aria-label="Default Zoom Level"
+                className="bg-[#161c29] border border-white/[0.1] text-slate-200 rounded px-3 py-1 outline-none text-xs focus:border-accent-500 focus:ring-1 focus:ring-accent-500 cursor-pointer"
               >
-                <option value={100}>100%</option>
-                <option value={125}>125% (Recommended)</option>
-                <option value={150}>150%</option>
-                <option value={175}>175%</option>
+                <option className="bg-[#161c29] text-slate-200" value={50}>50%</option>
+                <option className="bg-[#161c29] text-slate-200" value={75}>75%</option>
+                <option className="bg-[#161c29] text-slate-200" value={100}>100%</option>
+                <option className="bg-[#161c29] text-slate-200" value={125}>125% (Recommended)</option>
+                <option className="bg-[#161c29] text-slate-200" value={150}>150%</option>
+                <option className="bg-[#161c29] text-slate-200" value={175}>175%</option>
+                <option className="bg-[#161c29] text-slate-200" value={200}>200%</option>
+                <option className="bg-[#161c29] text-slate-200" value={250}>250%</option>
               </select>
             </div>
 
@@ -152,11 +160,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <select
                 value={settings.defaultViewMode}
                 onChange={(e) => onUpdateSettings({ defaultViewMode: e.target.value as any })}
-                className="bg-[#161c29] border border-white/[0.1] text-slate-200 rounded px-3 py-1 outline-none text-xs"
+                aria-label="Default View Layout"
+                className="bg-[#161c29] border border-white/[0.1] text-slate-200 rounded px-3 py-1 outline-none text-xs focus:border-accent-500 focus:ring-1 focus:ring-accent-500 cursor-pointer"
               >
-                <option value="continuous">Continuous Vertical Scroll</option>
-                <option value="single">Single Page</option>
-                <option value="spread">Two-Page Spread</option>
+                <option className="bg-[#161c29] text-slate-200" value="continuous">Continuous Vertical Scroll</option>
+                <option className="bg-[#161c29] text-slate-200" value="single">Single Page</option>
+                <option className="bg-[#161c29] text-slate-200" value="spread">Two-Page Spread</option>
               </select>
             </div>
 
@@ -170,7 +179,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 type="checkbox"
                 checked={settings.smoothScrolling}
                 onChange={(e) => onUpdateSettings({ smoothScrolling: e.target.checked })}
-                className="w-4 h-4 accent-indigo-500 rounded"
+                className="w-4 h-4 accent-accent-500 rounded"
               />
             </div>
 
@@ -184,7 +193,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 type="checkbox"
                 checked={settings.rememberLastPosition}
                 onChange={(e) => onUpdateSettings({ rememberLastPosition: e.target.checked })}
-                className="w-4 h-4 accent-indigo-500 rounded"
+                className="w-4 h-4 accent-accent-500 rounded"
               />
             </div>
           </div>
@@ -193,7 +202,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         {/* Local Storage & Data */}
         <section className="space-y-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <Database className="w-4 h-4 text-indigo-400" />
+            <Database className="w-4 h-4 text-accent-400" />
             <span>Local Storage & Notes</span>
           </div>
 
@@ -203,15 +212,29 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
+              {/* Export All Notes as Markdown */}
               <button
+                type="button"
+                onClick={onExportAllNotes || onExportNotes}
+                className="flex items-center gap-2 px-3.5 py-2 bg-accent-600 hover:bg-accent-500 text-white rounded-lg text-xs font-medium transition-colors shadow-lg shadow-accent-600/25"
+                title="Export all notes and highlights as Markdown document"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Export All Notes</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={onExportNotes}
-                className="flex items-center gap-2 px-3 py-2 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-medium transition-colors"
+                className="flex items-center gap-2 px-3 py-2 bg-white/[0.05] hover:bg-white/[0.08] text-slate-300 border border-white/[0.08] rounded-lg text-xs font-medium transition-colors"
+                title="Backup raw annotations data as JSON"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Export Annotations (.JSON)</span>
               </button>
 
               <button
+                type="button"
                 onClick={onClearHistory}
                 className="flex items-center gap-2 px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 rounded-lg text-xs font-medium transition-colors"
               >
@@ -225,19 +248,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         {/* About VELA & Brand Identity */}
         <section className="space-y-4 pt-4 border-t border-white/[0.06]">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <Info className="w-4 h-4 text-indigo-400" />
+            <Info className="w-4 h-4 text-accent-400" />
             <span>About VELA</span>
           </div>
 
-          <div className="bg-gradient-to-br from-[#121624] via-[#0e121c] to-[#0a0d14] rounded-2xl border border-indigo-500/20 p-6 flex flex-col sm:flex-row items-center gap-6 shadow-2xl">
-            <div className="w-28 h-28 shrink-0 rounded-2xl overflow-hidden shadow-2xl shadow-indigo-950/80 border border-indigo-500/30 bg-[#090b12] flex items-center justify-center p-1">
+          <div className="bg-gradient-to-br from-[#121624] via-[#0e121c] to-[#0a0d14] rounded-2xl border border-accent-500/20 p-6 flex flex-col sm:flex-row items-center gap-6 shadow-2xl">
+            <div className="w-28 h-28 shrink-0 rounded-2xl overflow-hidden shadow-2xl shadow-accent-950/80 border border-accent-500/30 bg-[#090b12] flex items-center justify-center p-1">
               <VelaLogo size={108} variant="full" />
             </div>
 
             <div className="space-y-2 text-center sm:text-left">
               <div className="flex items-center justify-center sm:justify-start gap-2">
                 <span className="text-xl font-bold font-mono tracking-widest text-white">VELA</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-mono">v0.1.0</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-accent-500/15 border border-accent-500/30 text-accent-300 font-mono">v0.1.0</span>
               </div>
               <p className="text-xs text-slate-300 font-medium">
                 Distraction-Free Desktop PDF Reader & Annotation Studio
@@ -249,7 +272,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <a
                   href="/favicon.svg"
                   download="vela-logo.svg"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs font-medium transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent-600/20 hover:bg-accent-600/30 text-accent-300 border border-accent-500/30 text-xs font-medium transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Download Logo (.SVG)</span>

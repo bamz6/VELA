@@ -16,6 +16,12 @@ export interface ElectronAPI {
   storeRead: () => Promise<any | null>;
   storeWrite: (dataStr: string) => Promise<{ success: boolean; error?: string }>;
   printPdf: (token: string) => Promise<{ success: boolean; error?: string; fallback?: boolean }>;
+  savePdfDialog: (defaultName: string, dataBase64: string) => Promise<{ success: boolean; filePath?: string; canceled?: boolean; error?: string }>;
+  saveTextDialog: (
+    defaultName: string,
+    content: string,
+    filters?: { name: string; extensions: string[] }[]
+  ) => Promise<{ success: boolean; filePath?: string; canceled?: boolean; error?: string }>;
   openFileDialog: () => Promise<OpenFileTokenResult | null>;
   openPath: (filePath: string) => Promise<{ filePath?: string; filename?: string; token?: string; url?: string; fileSize?: string; error?: string } | null>;
   getPathForFile: (file: File) => string;
@@ -31,6 +37,8 @@ export interface ElectronAPI {
   onOpenFile: (
     callback: (payload: { filePath: string; filename?: string; url?: string; fileSize?: string } | string) => void
   ) => () => void;
+  onFlushStore?: (callback: () => void) => () => void;
+  storeFlushed?: () => void;
 }
 
 declare global {

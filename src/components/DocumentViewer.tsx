@@ -436,7 +436,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
     return (
       <div className="flex-1 flex items-center justify-center bg-[#0b0e14] p-6 text-slate-200">
         <div className="w-full max-w-md bg-[#121622] border border-white/[0.08] p-8 rounded-2xl shadow-2xl space-y-5 text-center">
-          <div className="w-12 h-12 rounded-xl bg-indigo-500/15 text-indigo-400 mx-auto flex items-center justify-center">
+          <div className="w-12 h-12 rounded-xl bg-accent-500/15 text-accent-400 mx-auto flex items-center justify-center">
             <Lock className="w-6 h-6" />
           </div>
           <div>
@@ -457,12 +457,12 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
               value={passwordInput}
               onChange={(e) => setPasswordInput(e.target.value)}
               placeholder="Enter password..."
-              className="w-full bg-[#161c29] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 outline-none focus:border-indigo-500 font-mono"
+              className="w-full bg-[#161c29] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 outline-none focus:border-accent-500 font-mono"
               autoFocus
             />
             <button
               type="submit"
-              className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-medium transition-colors shadow-lg shadow-indigo-600/20"
+              className="w-full py-2.5 bg-accent-600 hover:bg-accent-500 text-white rounded-lg text-xs font-medium transition-colors shadow-lg shadow-accent-600/20"
             >
               Unlock Document
             </button>
@@ -489,7 +489,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
           <div className="flex items-center justify-center gap-3 pt-2">
             <button
               onClick={onLocateFile}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-medium transition-colors shadow-lg shadow-indigo-600/20"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-accent-600 hover:bg-accent-500 text-white rounded-lg text-xs font-medium transition-colors shadow-lg shadow-accent-600/20"
             >
               <FolderOpen className="w-4 h-4" />
               <span>Locate File</span>
@@ -523,7 +523,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
           </div>
           <button
             onClick={onOpenFileClick}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-medium transition-colors shadow-lg shadow-indigo-600/20"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-accent-600 hover:bg-accent-500 text-white rounded-lg text-xs font-medium transition-colors shadow-lg shadow-accent-600/20"
           >
             <FolderOpen className="w-4 h-4" />
             <span>Open Another File</span>
@@ -537,7 +537,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
   if (isLoading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center bg-[#0b0e14] p-6 text-slate-200 gap-3">
-        <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
+        <Loader2 className="w-8 h-8 text-accent-400 animate-spin" />
         <span className="text-xs text-slate-400 font-mono">Rendering PDF pages...</span>
       </div>
     );
@@ -548,7 +548,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
     return (
       <div className="flex-1 flex items-center justify-center bg-[#0b0e14] p-6 text-slate-200">
         <div className="w-full max-w-md bg-[#121622] border border-white/[0.08] p-8 rounded-2xl shadow-2xl space-y-5 text-center">
-          <div className="w-12 h-12 rounded-xl bg-indigo-500/10 text-indigo-400 mx-auto flex items-center justify-center">
+          <div className="w-12 h-12 rounded-xl bg-accent-500/10 text-accent-400 mx-auto flex items-center justify-center">
             <FileText className="w-6 h-6" />
           </div>
           <div>
@@ -559,7 +559,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
           </div>
           <button
             onClick={onOpenFileClick}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-medium transition-colors shadow-lg shadow-indigo-600/25"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-accent-600 hover:bg-accent-500 text-white rounded-lg text-xs font-medium transition-colors shadow-lg shadow-accent-600/25"
           >
             <FolderOpen className="w-4 h-4" />
             <span>Open PDF File</span>
@@ -579,7 +579,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
       }`}
     >
       {/* Background ambient lighting */}
-      <div className="absolute inset-0 bg-gradient-to-b from-indigo-950/10 via-transparent to-black/40 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-b from-accent-950/10 via-transparent to-black/40 pointer-events-none" />
 
       {/* Pages Canvas Container */}
       <div
@@ -658,6 +658,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
                       : '#fb7185'
                 }}
                 title={`Highlight in ${color}`}
+                aria-label={`Highlight in ${color}`}
               />
             ))}
           </div>
@@ -666,7 +667,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
             onClick={handleCreateNote}
             className="flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
           >
-            <FileText className="w-3.5 h-3.5 text-indigo-400" />
+            <FileText className="w-3.5 h-3.5 text-accent-400" />
             <span>Note</span>
           </button>
 

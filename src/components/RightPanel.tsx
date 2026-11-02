@@ -9,7 +9,8 @@ import {
   Plus,
   Trash2,
   Copy,
-  Check
+  Check,
+  FileDown
 } from 'lucide-react';
 import { OutlineItem, Note, Highlight, DocumentItem } from '../types';
 
@@ -23,6 +24,7 @@ interface RightPanelProps {
   onAddNote: (page: number, content: string, color: 'indigo' | 'amber' | 'emerald' | 'rose' | 'purple') => void;
   onDeleteNote: (noteId: string) => void;
   onDeleteHighlight: (highlightId: string) => void;
+  onExportWithNotes?: () => void;
 }
 
 export const RightPanel: React.FC<RightPanelProps> = ({
@@ -34,7 +36,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onNavigateToPage,
   onAddNote,
   onDeleteNote,
-  onDeleteHighlight
+  onDeleteHighlight,
+  onExportWithNotes
 }) => {
   const [activeTab, setActiveTab] = useState<'outline' | 'notes' | 'highlights' | 'info'>('outline');
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
@@ -76,7 +79,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             onClick={() => setActiveTab('outline')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors ${
               activeTab === 'outline'
-                ? 'bg-indigo-500/15 text-indigo-300 font-semibold'
+                ? 'bg-accent-500/15 text-accent-300 font-semibold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
             }`}
           >
@@ -88,7 +91,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             onClick={() => setActiveTab('notes')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors ${
               activeTab === 'notes'
-                ? 'bg-indigo-500/15 text-indigo-300 font-semibold'
+                ? 'bg-accent-500/15 text-accent-300 font-semibold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
             }`}
           >
@@ -101,7 +104,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             onClick={() => setActiveTab('highlights')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors ${
               activeTab === 'highlights'
-                ? 'bg-indigo-500/15 text-indigo-300 font-semibold'
+                ? 'bg-accent-500/15 text-accent-300 font-semibold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
             }`}
           >
@@ -113,8 +116,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
         <button
           onClick={() => setActiveTab(activeTab === 'info' ? 'outline' : 'info')}
-          className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-white/[0.05] rounded-md transition-colors"
+          className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-white/[0.05] rounded-md transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400"
           title="Document Info"
+          aria-label="Document info"
         >
           <MoreHorizontal className="w-4 h-4" />
         </button>
@@ -174,7 +178,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                               onClick={() => onNavigateToPage(sub.page)}
                               className={`flex items-center justify-between py-1.5 px-2 rounded-md cursor-pointer transition-colors ${
                                 isCurrent
-                                  ? 'bg-indigo-500/20 text-indigo-300 font-semibold border border-indigo-500/30'
+                                  ? 'bg-accent-500/20 text-accent-300 font-semibold border border-accent-500/30'
                                   : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
                               }`}
                             >
@@ -199,7 +203,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             <div className="mt-4 pt-3 border-t border-white/[0.07] flex flex-col gap-2">
               <div className="flex items-center justify-between px-1 text-xs font-semibold text-slate-300">
                 <div className="flex items-center gap-1.5">
-                  <div className="w-4 h-4 rounded flex items-center justify-center bg-indigo-500/20 text-indigo-400">
+                  <div className="w-4 h-4 rounded flex items-center justify-center bg-accent-500/20 text-accent-400">
                     <FileText className="w-2.5 h-2.5" />
                   </div>
                   <span>Quick Notes</span>
@@ -219,7 +223,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   <div
                     key={n.id}
                     onClick={() => onNavigateToPage(n.page)}
-                    className="p-2.5 bg-[#121622] border border-white/[0.06] hover:border-indigo-500/30 rounded-lg cursor-pointer transition-all text-xs group"
+                    className="p-2.5 bg-[#121622] border border-white/[0.06] hover:border-accent-500/30 rounded-lg cursor-pointer transition-all text-xs group"
                   >
                     <div className="flex items-center justify-between mb-1 text-[11px] text-slate-400">
                       <div className="flex items-center gap-1.5">
@@ -245,8 +249,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           e.stopPropagation();
                           onDeleteNote(n.id);
                         }}
-                        className="opacity-0 group-hover:opacity-100 hover:text-rose-400 p-0.5 rounded transition-opacity"
+                        className="opacity-0 group-hover:opacity-100 hover:text-rose-400 p-0.5 rounded transition-opacity focus:opacity-100"
                         title="Delete note"
+                        aria-label="Delete note"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -258,7 +263,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 ))}
 
                 {isAddingNote ? (
-                  <div className="p-2.5 bg-[#141926] border border-indigo-500/40 rounded-lg flex flex-col gap-2">
+                  <div className="p-2.5 bg-[#141926] border border-accent-500/40 rounded-lg flex flex-col gap-2">
                     <div className="text-[11px] text-slate-400 flex items-center justify-between">
                       <span>Add Note for Page {currentPage}</span>
                       <div className="flex gap-1">
@@ -266,6 +271,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           <button
                             key={c}
                             onClick={() => setNewNoteColor(c)}
+                            aria-label={`Note color ${c}`}
                             className={`w-3 h-3 rounded-full ${
                               newNoteColor === c ? 'ring-2 ring-white ring-offset-1 ring-offset-slate-900' : ''
                             }`}
@@ -288,7 +294,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                       onChange={(e) => setNewNoteContent(e.target.value)}
                       placeholder="Write your observation..."
                       rows={3}
-                      className="w-full bg-[#0d1017] border border-white/[0.08] rounded p-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none font-sans"
+                      className="w-full bg-[#0d1017] border border-white/[0.08] rounded p-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-accent-500 resize-none font-sans"
                       autoFocus
                     />
                     <div className="flex items-center justify-end gap-1.5">
@@ -300,7 +306,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                       </button>
                       <button
                         onClick={handleCreateNote}
-                        className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-[11px] font-medium transition-colors"
+                        className="px-3 py-1 bg-accent-600 hover:bg-accent-500 text-white rounded text-[11px] font-medium transition-colors"
                       >
                         Save
                       </button>
@@ -309,7 +315,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 ) : (
                   <button
                     onClick={() => setIsAddingNote(true)}
-                    className="w-full py-2 border border-dashed border-white/[0.1] hover:border-indigo-500/40 rounded-lg text-slate-400 hover:text-indigo-300 text-xs flex items-center justify-center gap-1.5 transition-colors"
+                    className="w-full py-2 border border-dashed border-white/[0.1] hover:border-accent-500/40 rounded-lg text-slate-400 hover:text-accent-300 text-xs flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add Note</span>
@@ -324,17 +330,29 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-300">All Notes ({notes.length})</span>
-              <button
-                onClick={() => setIsAddingNote(true)}
-                className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs transition-colors"
-              >
-                <Plus className="w-3 h-3" />
-                <span>New Note</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                {onExportWithNotes && (
+                  <button
+                    onClick={onExportWithNotes}
+                    className="flex items-center gap-1 px-2 py-1 bg-white/[0.06] hover:bg-white/[0.1] text-slate-300 hover:text-white rounded text-xs transition-colors"
+                    title="Export current page with notes as PDF"
+                  >
+                    <FileDown className="w-3 h-3 text-accent-400" />
+                    <span>Export</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => setIsAddingNote(true)}
+                  className="flex items-center gap-1 px-2.5 py-1 bg-accent-600 hover:bg-accent-500 text-white rounded text-xs transition-colors"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>New Note</span>
+                </button>
+              </div>
             </div>
 
             {isAddingNote && (
-              <div className="p-3 bg-[#141926] border border-indigo-500/40 rounded-lg flex flex-col gap-2">
+              <div className="p-3 bg-[#141926] border border-accent-500/40 rounded-lg flex flex-col gap-2">
                 <div className="text-[11px] text-slate-400 flex items-center justify-between">
                   <span>Note for Page {currentPage}</span>
                   <div className="flex gap-1">
@@ -342,6 +360,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                       <button
                         key={c}
                         onClick={() => setNewNoteColor(c)}
+                        aria-label={`Note color ${c}`}
                         className={`w-3.5 h-3.5 rounded-full ${
                           newNoteColor === c ? 'ring-2 ring-white ring-offset-1 ring-offset-slate-900' : ''
                         }`}
@@ -364,7 +383,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   onChange={(e) => setNewNoteContent(e.target.value)}
                   placeholder="Record note or annotation..."
                   rows={3}
-                  className="w-full bg-[#0d1017] border border-white/[0.08] rounded p-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none font-sans"
+                  className="w-full bg-[#0d1017] border border-white/[0.08] rounded p-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-accent-500 resize-none font-sans"
                   autoFocus
                 />
                 <div className="flex items-center justify-end gap-2">
@@ -376,7 +395,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   </button>
                   <button
                     onClick={handleCreateNote}
-                    className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-medium"
+                    className="px-3 py-1 bg-accent-600 hover:bg-accent-500 text-white rounded text-xs font-medium"
                   >
                     Save Note
                   </button>
@@ -389,7 +408,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 <div
                   key={n.id}
                   onClick={() => onNavigateToPage(n.page)}
-                  className="p-3 bg-[#121622] border border-white/[0.06] hover:border-indigo-500/30 rounded-lg cursor-pointer transition-all text-xs group"
+                  className="p-3 bg-[#121622] border border-white/[0.06] hover:border-accent-500/30 rounded-lg cursor-pointer transition-all text-xs group"
                 >
                   <div className="flex items-center justify-between mb-1.5 text-[11px]">
                     <div className="flex items-center gap-1.5">
@@ -415,7 +434,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                         e.stopPropagation();
                         onDeleteNote(n.id);
                       }}
-                      className="opacity-0 group-hover:opacity-100 hover:text-rose-400 p-0.5 rounded transition-opacity"
+                      className="opacity-0 group-hover:opacity-100 hover:text-rose-400 p-0.5 rounded transition-opacity focus:opacity-100"
+                      title="Delete note"
+                      aria-label="Delete note"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -445,7 +466,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   <div
                     key={hl.id}
                     onClick={() => onNavigateToPage(hl.page)}
-                    className="p-3 bg-[#121622] border border-white/[0.06] hover:border-indigo-500/30 rounded-lg cursor-pointer transition-all text-xs group"
+                    className="p-3 bg-[#121622] border border-white/[0.06] hover:border-accent-500/30 rounded-lg cursor-pointer transition-all text-xs group"
                   >
                     <div className="flex items-center justify-between mb-1 text-[11px] text-slate-400">
                       <div className="flex items-center gap-1.5">
@@ -470,8 +491,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                             e.stopPropagation();
                             copyToClipboard(hl.text, hl.id);
                           }}
-                          className="opacity-0 group-hover:opacity-100 hover:text-slate-200 p-0.5 rounded transition-opacity"
+                          className="opacity-0 group-hover:opacity-100 hover:text-slate-200 p-0.5 rounded transition-opacity focus:opacity-100"
                           title="Copy text"
+                          aria-label="Copy highlighted text"
                         >
                           {copiedId === hl.id ? (
                             <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -484,14 +506,15 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                             e.stopPropagation();
                             onDeleteHighlight(hl.id);
                           }}
-                          className="opacity-0 group-hover:opacity-100 hover:text-rose-400 p-0.5 rounded transition-opacity"
+                          className="opacity-0 group-hover:opacity-100 hover:text-rose-400 p-0.5 rounded transition-opacity focus:opacity-100"
                           title="Delete highlight"
+                          aria-label="Delete highlight"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
-                    <blockquote className="border-l-2 border-indigo-400/50 pl-2 text-slate-300 italic font-book text-[13px] leading-relaxed">
+                    <blockquote className="border-l-2 border-accent-400/50 pl-2 text-slate-300 italic font-book text-[13px] leading-relaxed">
                       "{hl.text}"
                     </blockquote>
                   </div>

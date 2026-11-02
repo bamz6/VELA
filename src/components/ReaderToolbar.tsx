@@ -7,6 +7,7 @@ import {
   Maximize2,
   Minimize2,
   Printer,
+  FileDown,
   Highlighter,
   Bookmark as BookmarkIcon,
   Columns,
@@ -28,6 +29,7 @@ interface ReaderToolbarProps {
   isBookmarked: boolean;
   onToggleBookmark: () => void;
   onPrint: () => void;
+  onExportWithNotes?: () => void;
   isRightPanelOpen: boolean;
   onToggleRightPanel: () => void;
   isDistractionFree: boolean;
@@ -49,6 +51,7 @@ export const ReaderToolbar: React.FC<ReaderToolbarProps> = ({
   isBookmarked,
   onToggleBookmark,
   onPrint,
+  onExportWithNotes,
   isRightPanelOpen,
   onToggleRightPanel,
   isDistractionFree,
@@ -84,10 +87,12 @@ export const ReaderToolbar: React.FC<ReaderToolbarProps> = ({
       {/* Left: Page Navigation */}
       <div className="flex items-center gap-2">
         <button
+          type="button"
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage <= 1}
-          className="p-1.5 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
+          className="p-1.5 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 disabled:opacity-30 disabled:hover:bg-transparent transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400"
           title="Previous Page (Left Arrow)"
+          aria-label="Previous page"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -98,17 +103,20 @@ export const ReaderToolbar: React.FC<ReaderToolbarProps> = ({
             value={pageInputValue}
             onChange={(e) => setPageInputValue(e.target.value)}
             onBlur={handlePageInputSubmit}
-            className="w-10 bg-[#161c29] border border-white/[0.1] rounded px-1.5 py-0.5 text-center text-xs text-slate-100 focus:outline-none focus:border-indigo-500 font-mono"
+            aria-label="Current page number"
+            className="w-10 bg-[#161c29] border border-white/[0.1] rounded px-1.5 py-0.5 text-center text-xs text-slate-100 focus:outline-none focus:border-accent-500 font-mono"
           />
           <span className="text-slate-500">/</span>
           <span className="text-slate-400 font-mono text-xs">{totalPages}</span>
         </form>
 
         <button
+          type="button"
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage >= totalPages}
-          className="p-1.5 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
+          className="p-1.5 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 disabled:opacity-30 disabled:hover:bg-transparent transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400"
           title="Next Page (Right Arrow)"
+          aria-label="Next page"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -119,25 +127,37 @@ export const ReaderToolbar: React.FC<ReaderToolbarProps> = ({
         {/* Zoom Dropdown */}
         <div className="relative">
           <button
+            type="button"
             onClick={() => setIsZoomMenuOpen(!isZoomMenuOpen)}
-            className="flex items-center gap-1 px-2 py-0.5 text-xs font-mono text-slate-300 hover:text-white rounded hover:bg-white/[0.05] transition-colors"
+            className="flex items-center gap-1 px-2 py-0.5 text-xs font-mono text-slate-300 hover:text-white rounded hover:bg-white/[0.05] transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400"
+            aria-label={`Zoom level, currently ${Math.round(zoom)}%`}
+            aria-haspopup="listbox"
+            aria-expanded={isZoomMenuOpen}
           >
             <span>{Math.round(zoom)}%</span>
             <ChevronDown className="w-3 h-3 text-slate-500" />
           </button>
 
           {isZoomMenuOpen && (
-            <div className="absolute top-full left-0 mt-1 w-24 bg-[#141924] border border-white/[0.1] rounded-md shadow-xl py-1 z-50 text-xs">
+            <div
+              role="listbox"
+              aria-label="Zoom presets"
+              className="absolute top-full left-0 mt-1 w-24 bg-[#141924] border border-white/[0.1] rounded-md shadow-xl py-1 z-50 text-xs"
+            >
               {zoomPresets.map((pz) => (
                 <button
                   key={pz}
+                  type="button"
+                  role="option"
+                  aria-selected={Math.round(zoom) === pz}
                   onClick={() => {
                     onZoomChange(pz);
                     setIsZoomMenuOpen(false);
                   }}
-                  className={`w-full px-3 py-1 text-left hover:bg-indigo-600/20 hover:text-white font-mono flex items-center justify-between ${
-                    Math.round(zoom) === pz ? 'text-indigo-400 font-semibold' : 'text-slate-300'
+                  className={`w-full px-3 py-1 text-left hover:bg-accent-600/20 hover:text-white font-mono flex items-center justify-between focus:outline-none focus:bg-accent-600/30 ${
+                    Math.round(zoom) === pz ? 'text-accent-400 font-semibold' : 'text-slate-300'
                   }`}
+                  aria-label={`${pz}%`}
                 >
                   <span>{pz}%</span>
                 </button>
@@ -149,17 +169,21 @@ export const ReaderToolbar: React.FC<ReaderToolbarProps> = ({
         <div className="w-[1px] h-3.5 bg-white/[0.08]" />
 
         <button
+          type="button"
           onClick={() => onZoomChange(Math.max(50, zoom - 15))}
-          className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 transition-colors"
+          className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400"
           title="Zoom Out (Ctrl -)"
+          aria-label="Zoom out"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
 
         <button
+          type="button"
           onClick={() => onZoomChange(Math.min(300, zoom + 15))}
-          className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 transition-colors"
+          className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400"
           title="Zoom In (Ctrl +)"
+          aria-label="Zoom in"
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
@@ -168,18 +192,22 @@ export const ReaderToolbar: React.FC<ReaderToolbarProps> = ({
 
         {/* Fit Width */}
         <button
+          type="button"
           onClick={() => onZoomChange(135)}
-          className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 transition-colors"
+          className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400"
           title="Fit to Width"
+          aria-label="Fit to width"
         >
           <Columns className="w-3.5 h-3.5" />
         </button>
 
         {/* Fit Page */}
         <button
+          type="button"
           onClick={() => onZoomChange(100)}
-          className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 transition-colors"
+          className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400"
           title="Fit to Page"
+          aria-label="Fit to page"
         >
           <Square className="w-3.5 h-3.5" />
         </button>
@@ -188,16 +216,18 @@ export const ReaderToolbar: React.FC<ReaderToolbarProps> = ({
 
         {/* View Mode Toggle */}
         <button
+          type="button"
           onClick={() => {
             const nextMode = viewMode === 'continuous' ? 'single' : viewMode === 'single' ? 'spread' : 'continuous';
             onViewModeChange(nextMode);
           }}
-          className={`p-1 rounded transition-colors ${
+          className={`p-1 rounded transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400 ${
             viewMode === 'continuous'
-              ? 'text-indigo-400 bg-indigo-500/10'
+              ? 'text-accent-400 bg-accent-500/10'
               : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
           }`}
           title={`View Mode: ${viewMode} (Click to toggle)`}
+          aria-label={`View mode: ${viewMode}. Click to switch view mode.`}
         >
           <BookOpen className="w-3.5 h-3.5" />
         </button>
@@ -207,19 +237,23 @@ export const ReaderToolbar: React.FC<ReaderToolbarProps> = ({
         {/* Highlighter Tool & Color Picker */}
         <div className="relative flex items-center">
           <button
+            type="button"
             onClick={onToggleHighlighter}
-            className={`p-1 rounded transition-colors ${
+            className={`p-1 rounded transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400 ${
               isHighlighterActive
-                ? 'text-indigo-400 bg-indigo-500/20'
+                ? 'text-accent-400 bg-accent-500/20'
                 : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
             }`}
             title="Highlighter Tool"
+            aria-label="Toggle highlighter"
+            aria-pressed={isHighlighterActive}
           >
             <Highlighter className="w-3.5 h-3.5" />
           </button>
           <button
+            type="button"
             onClick={() => setIsColorMenuOpen(!isColorMenuOpen)}
-            className="w-2.5 h-2.5 rounded-full ml-1 border border-white/20"
+            className="w-2.5 h-2.5 rounded-full ml-1 border border-white/20 focus:outline-none focus:ring-1 focus:ring-accent-400"
             style={{
               backgroundColor:
                 activeHighlightColor === 'yellow'
@@ -231,18 +265,27 @@ export const ReaderToolbar: React.FC<ReaderToolbarProps> = ({
                   : '#fb7185'
             }}
             title="Choose Highlight Color"
+            aria-label="Choose highlight color"
+            aria-haspopup="true"
+            aria-expanded={isColorMenuOpen}
           />
 
           {isColorMenuOpen && (
-            <div className="absolute top-full left-0 mt-2 p-1.5 bg-[#141924] border border-white/[0.1] rounded-lg shadow-xl flex gap-1 z-50">
+            <div
+              role="menu"
+              aria-label="Highlight colors"
+              className="absolute top-full left-0 mt-2 p-1.5 bg-[#141924] border border-white/[0.1] rounded-lg shadow-xl flex gap-1 z-50"
+            >
               {(['yellow', 'indigo', 'emerald', 'rose'] as const).map((col) => (
                 <button
                   key={col}
+                  type="button"
+                  role="menuitem"
                   onClick={() => {
                     onSelectHighlightColor(col);
                     setIsColorMenuOpen(false);
                   }}
-                  className={`w-5 h-5 rounded-full transition-transform hover:scale-110 ${
+                  className={`w-5 h-5 rounded-full transition-transform hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white ${
                     activeHighlightColor === col ? 'ring-2 ring-white ring-offset-1 ring-offset-slate-900' : ''
                   }`}
                   style={{
@@ -255,6 +298,7 @@ export const ReaderToolbar: React.FC<ReaderToolbarProps> = ({
                         ? '#34d399'
                         : '#fb7185'
                   }}
+                  aria-label={`Highlight color ${col}${activeHighlightColor === col ? ' (selected)' : ''}`}
                 />
               ))}
             </div>
@@ -263,50 +307,74 @@ export const ReaderToolbar: React.FC<ReaderToolbarProps> = ({
 
         {/* Bookmark Current Page */}
         <button
+          type="button"
           onClick={onToggleBookmark}
-          className={`p-1 rounded transition-colors ${
+          className={`p-1 rounded transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400 ${
             isBookmarked
               ? 'text-amber-400 fill-amber-400'
               : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
           }`}
           title={isBookmarked ? 'Remove Bookmark' : 'Bookmark this Page'}
+          aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark this page'}
+          aria-pressed={isBookmarked}
         >
           <BookmarkIcon className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-amber-400' : ''}`} />
         </button>
 
         {/* Print */}
         <button
+          type="button"
           onClick={onPrint}
-          className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 transition-colors"
+          className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400"
           title="Print Document"
+          aria-label="Print document"
         >
           <Printer className="w-3.5 h-3.5" />
         </button>
+
+        {/* Export with Notes */}
+        {onExportWithNotes && (
+          <button
+            type="button"
+            onClick={onExportWithNotes}
+            className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400"
+            title="Export Page with Notes (PDF)"
+            aria-label="Export page with notes as PDF"
+          >
+            <FileDown className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Right: Distraction Free & Panel Toggle */}
       <div className="flex items-center gap-2">
         <button
+          type="button"
           onClick={onToggleDistractionFree}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors ${
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400 ${
             isDistractionFree
-              ? 'bg-indigo-500/20 text-indigo-300 font-medium'
+              ? 'bg-accent-500/20 text-accent-300 font-medium'
               : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-200'
           }`}
           title="Distraction-Free Reading Mode (F11)"
+          aria-label={isDistractionFree ? 'Exit distraction-free mode' : 'Enter distraction-free mode'}
+          aria-pressed={isDistractionFree}
         >
           {isDistractionFree ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           <span className="hidden sm:inline">Focus</span>
         </button>
 
         <button
+          type="button"
           onClick={onToggleRightPanel}
-          className={`p-1.5 rounded transition-colors ${
+          className={`p-1.5 rounded transition-colors focus:outline-none focus:ring-1 focus:ring-accent-400 ${
             isRightPanelOpen
-              ? 'text-indigo-400 bg-indigo-500/10'
+              ? 'text-accent-400 bg-accent-500/10'
               : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
           }`}
           title={isRightPanelOpen ? 'Hide Right Panel' : 'Show Right Panel'}
+          aria-label={isRightPanelOpen ? 'Hide right panel' : 'Show right panel'}
+          aria-expanded={isRightPanelOpen}
         >
           {isRightPanelOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
         </button>

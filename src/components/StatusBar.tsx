@@ -80,7 +80,7 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(({
     <footer className="h-10 bg-[#090c10] border-t border-white/[0.07] px-4 flex items-center justify-between select-none z-20 text-slate-400 text-xs">
       {/* Left: Document info & page count */}
       <div className="flex items-center gap-3 min-w-[220px]">
-        <div className="w-5 h-5 rounded flex items-center justify-center bg-indigo-500/10 text-indigo-400">
+        <div className="w-5 h-5 rounded flex items-center justify-center bg-accent-500/10 text-accent-400">
           <FileText className="w-3 h-3" />
         </div>
         <div className="flex items-baseline gap-2">
@@ -108,7 +108,7 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(({
           <div className="w-full h-1.5 bg-white/[0.08] group-hover:h-2.5 group-hover:bg-white/[0.12] rounded-full overflow-hidden transition-all duration-200 relative">
             {/* Filled visual progress bar */}
             <div
-              className="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-400 rounded-full transition-all duration-200 shadow-sm shadow-indigo-500/50"
+              className="h-full bg-gradient-to-r from-accent-500 via-purple-500 to-accent-400 rounded-full transition-all duration-200 shadow-sm shadow-accent-500/50"
               style={{ width: `${percentage}%` }}
             />
           </div>
@@ -127,12 +127,12 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(({
           {/* Floating Tooltip showing estimated reading time left */}
           <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:flex flex-col items-center pointer-events-none z-50 transition-opacity duration-150">
             <div className="bg-[#121622] text-slate-200 border border-white/10 rounded-lg px-3 py-1.5 shadow-2xl text-[11px] whitespace-nowrap flex items-center gap-2">
-              <Clock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+              <Clock className="w-3.5 h-3.5 text-accent-400 shrink-0" />
               <span className="font-semibold text-white">{estimatedTimeText}</span>
               <span className="text-slate-500">•</span>
               <span className="text-slate-400">{pagesLeft} page{pagesLeft === 1 ? '' : 's'} left</span>
               <span className="text-slate-500">•</span>
-              <span className="text-indigo-300 font-mono font-medium">{percentage}%</span>
+              <span className="text-accent-300 font-mono font-medium">{percentage}%</span>
             </div>
             <div className="w-2 h-2 bg-[#121622] border-r border-b border-white/10 rotate-45 -mt-1" />
           </div>
@@ -140,10 +140,10 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(({
 
         {/* Small Estimated Time Pill Badge */}
         <div
-          className="hidden sm:inline-flex items-center gap-1 text-[10px] text-indigo-300/90 font-mono bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20 whitespace-nowrap select-none"
+          className="hidden sm:inline-flex items-center gap-1 text-[10px] text-accent-300/90 font-mono bg-accent-500/10 px-2 py-0.5 rounded-full border border-accent-500/20 whitespace-nowrap select-none"
           title={tooltipText}
         >
-          <Clock className="w-2.5 h-2.5 text-indigo-400 shrink-0" />
+          <Clock className="w-2.5 h-2.5 text-accent-400 shrink-0" />
           <span>{estimatedTimeText}</span>
         </div>
 
@@ -167,10 +167,11 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(({
           onClick={() => onViewModeChange('continuous')}
           className={`p-1.5 rounded transition-colors ${
             viewMode === 'continuous'
-              ? 'text-indigo-400 bg-indigo-500/15'
+              ? 'text-accent-400 bg-accent-500/15'
               : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.05]'
           }`}
           title="Continuous Scroll"
+          aria-label="Continuous scroll"
         >
           <BookOpen className="w-3.5 h-3.5" />
         </button>
@@ -179,10 +180,11 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(({
           onClick={() => onViewModeChange('single')}
           className={`p-1.5 rounded transition-colors ${
             viewMode === 'single'
-              ? 'text-indigo-400 bg-indigo-500/15'
+              ? 'text-accent-400 bg-accent-500/15'
               : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.05]'
           }`}
           title="Single Page Mode"
+          aria-label="Single page mode"
         >
           <Square className="w-3.5 h-3.5" />
         </button>
@@ -191,10 +193,11 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(({
           onClick={() => onViewModeChange('spread')}
           className={`p-1.5 rounded transition-colors ${
             viewMode === 'spread'
-              ? 'text-indigo-400 bg-indigo-500/15'
+              ? 'text-accent-400 bg-accent-500/15'
               : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.05]'
           }`}
           title="Two-Page Spread"
+          aria-label="Two-page spread"
         >
           <Columns className="w-3.5 h-3.5" />
         </button>
@@ -205,6 +208,7 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(({
           onClick={onToggleFullscreen}
           className="p-1.5 rounded text-slate-400 hover:text-slate-200 hover:bg-white/[0.05] transition-colors"
           title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
         >
           {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
         </button>

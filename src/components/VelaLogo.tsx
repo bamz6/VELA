@@ -33,19 +33,19 @@ export const VelaLogo: React.FC<VelaLogoProps> = ({
             <stop offset="100%" stopColor="#100d24" />
           </linearGradient>
           <linearGradient id="velaFoldGradFull" x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#4f46e5" />
+            <stop offset="0%" stopColor="var(--accent-600, #4f46e5)" />
             <stop offset="50%" stopColor="#7c3aed" />
             <stop offset="100%" stopColor="#c084fc" />
           </linearGradient>
           <linearGradient id="velaAccentGlowFull" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#a855f7" />
-            <stop offset="50%" stopColor="#6366f1" />
-            <stop offset="100%" stopColor="#4338ca" />
+            <stop offset="50%" stopColor="var(--accent-500, #6366f1)" />
+            <stop offset="100%" stopColor="var(--accent-700, #4338ca)" />
           </linearGradient>
           <linearGradient id="velaPdfBadgeGradFull" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#ec4899" />
             <stop offset="30%" stopColor="#8b5cf6" />
-            <stop offset="100%" stopColor="#4f46e5" />
+            <stop offset="100%" stopColor="var(--accent-600, #4f46e5)" />
           </linearGradient>
           <filter id="velaSoftGlowFull" x="-20%" y="-20%" width="140%" height="140%">
             <feGaussianBlur stdDeviation="10" result="blur" />
@@ -65,7 +65,7 @@ export const VelaLogo: React.FC<VelaLogoProps> = ({
         <rect width="512" height="512" rx="112" fill="url(#velaBgGlowFull)" />
         <rect width="508" height="508" x="2" y="2" rx="110" fill="none" stroke="#2a2347" strokeWidth="2" strokeOpacity="0.8" />
 
-        <circle cx="256" cy="225" r="115" fill="#6366f1" opacity="0.18" filter="url(#velaSoftGlowFull)" />
+        <circle cx="256" cy="225" r="115" fill="var(--accent-500, #6366f1)" opacity="0.18" filter="url(#velaSoftGlowFull)" />
         <circle cx="256" cy="210" r="70" fill="#a855f7" opacity="0.22" filter="url(#velaSoftGlowFull)" />
 
         <rect x="180" y="112" width="166" height="218" rx="18" fill="#1b1738" stroke="#3b326b" strokeWidth="1.5" strokeOpacity="0.5" transform="rotate(-6 263 221)" />
@@ -74,12 +74,12 @@ export const VelaLogo: React.FC<VelaLogoProps> = ({
           <path
             d="M 174 116 L 292 116 L 340 164 L 340 334 Q 340 344 330 344 L 174 344 Q 164 344 164 334 L 164 126 Q 164 116 174 116 Z"
             fill="url(#velaDocGradFull)"
-            stroke="#4338ca"
+            stroke="var(--accent-700, #4338ca)"
             strokeWidth="2"
           />
           <path d="M 292 116 L 292 152 Q 292 164 304 164 L 340 164 Z" fill="url(#velaFoldGradFull)" />
           <path d="M 290 118 L 338 166 L 290 166 Z" fill="#0c0b16" opacity="0.35" />
-          <rect x="194" y="152" width="68" height="5" rx="2.5" fill="#6366f1" opacity="0.4" />
+          <rect x="194" y="152" width="68" height="5" rx="2.5" fill="var(--accent-500, #6366f1)" opacity="0.4" />
           <rect x="194" y="168" width="80" height="5" rx="2.5" fill="#474175" opacity="0.5" />
           <rect x="194" y="278" width="124" height="4.5" rx="2.25" fill="#38325a" opacity="0.6" />
           <rect x="194" y="292" width="100" height="4.5" rx="2.25" fill="#38325a" opacity="0.6" />
@@ -166,19 +166,19 @@ export const VelaLogo: React.FC<VelaLogoProps> = ({
           <stop offset="100%" stopColor="#110e26" />
         </linearGradient>
         <linearGradient id="velaFoldGradIcon" x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#4f46e5" />
+          <stop offset="0%" stopColor="var(--accent-600, #4f46e5)" />
           <stop offset="50%" stopColor="#7c3aed" />
           <stop offset="100%" stopColor="#c084fc" />
         </linearGradient>
         <linearGradient id="velaAccentGlowIcon" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#a855f7" />
-          <stop offset="50%" stopColor="#6366f1" />
-          <stop offset="100%" stopColor="#4338ca" />
+          <stop offset="50%" stopColor="var(--accent-500, #6366f1)" />
+          <stop offset="100%" stopColor="var(--accent-700, #4338ca)" />
         </linearGradient>
         <linearGradient id="velaPdfBadgeGradIcon" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#ec4899" />
           <stop offset="30%" stopColor="#8b5cf6" />
-          <stop offset="100%" stopColor="#4f46e5" />
+          <stop offset="100%" stopColor="var(--accent-600, #4f46e5)" />
         </linearGradient>
         <filter id="velaSoftGlowIcon" x="-20%" y="-20%" width="140%" height="140%">
           <feGaussianBlur stdDeviation="8" result="blur" />
@@ -200,7 +200,7 @@ export const VelaLogo: React.FC<VelaLogoProps> = ({
       <rect width="508" height="508" x="2" y="2" rx="110" fill="none" stroke="#372f5c" strokeWidth="3" strokeOpacity="0.8" />
 
       {/* Ambient Radial Bloom */}
-      <circle cx="256" cy="245" r="140" fill="#6366f1" opacity="0.22" filter="url(#velaSoftGlowIcon)" />
+      <circle cx="256" cy="245" r="140" fill="var(--accent-500, #6366f1)" opacity="0.22" filter="url(#velaSoftGlowIcon)" />
       <circle cx="256" cy="230" r="90" fill="#a855f7" opacity="0.26" filter="url(#velaSoftGlowIcon)" />
 
       {/* Scaled and vertically centered document group */}
@@ -224,12 +224,12 @@ export const VelaLogo: React.FC<VelaLogoProps> = ({
           <path
             d="M 170 108 L 294 108 L 344 158 L 344 336 Q 344 346 334 346 L 170 346 Q 160 346 160 336 L 160 118 Q 160 108 170 108 Z"
             fill="url(#velaDocGradIcon)"
-            stroke="#4f46e5"
+            stroke="var(--accent-600, #4f46e5)"
             strokeWidth="2.5"
           />
           <path d="M 294 108 L 294 146 Q 294 158 306 158 L 344 158 Z" fill="url(#velaFoldGradIcon)" />
           <path d="M 292 110 L 342 160 L 292 160 Z" fill="#0c0b16" opacity="0.4" />
-          <rect x="190" y="146" width="72" height="5.5" rx="2.75" fill="#6366f1" opacity="0.5" />
+          <rect x="190" y="146" width="72" height="5.5" rx="2.75" fill="var(--accent-500, #6366f1)" opacity="0.5" />
           <rect x="190" y="162" width="84" height="5.5" rx="2.75" fill="#4c467a" opacity="0.55" />
           <rect x="190" y="278" width="130" height="5" rx="2.5" fill="#3a345e" opacity="0.65" />
           <rect x="190" y="293" width="106" height="5" rx="2.5" fill="#3a345e" opacity="0.65" />

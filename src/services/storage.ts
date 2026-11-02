@@ -51,6 +51,58 @@ let inMemoryData: VelaStoreData = {
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let isElectron = false;
+let isWriteInFlight = false;
+let dirty = false;
+let inFlightPromise: Promise<any> | null = null;
+
+export function flushNow(): Promise<any> {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+  if (typeof window === 'undefined' || !window.electronAPI?.storeWrite) {
+    return Promise.resolve({ success: false, error: 'NO_ELECTRON' });
+  }
+
+  if (isWriteInFlight) {
+    dirty = true;
+    return inFlightPromise || Promise.resolve({ success: true, queued: true });
+  }
+
+  isWriteInFlight = true;
+  dirty = false;
+
+  const runWrite = async (): Promise<any> => {
+    try {
+      // Never persist fileUrl or fileData to file
+      const cleanDocs = inMemoryData.documents.map((d) => ({
+        ...d,
+        fileData: undefined,
+        fileUrl: undefined,
+      }));
+      const payload: VelaStoreData = {
+        ...inMemoryData,
+        documents: cleanDocs,
+      };
+      const res = await window.electronAPI!.storeWrite(JSON.stringify(payload, null, 2));
+      return res;
+    } catch (err) {
+      console.error('[StorageService] storeWrite failed in flushNow:', err);
+      return { success: false, error: String(err) };
+    } finally {
+      isWriteInFlight = false;
+      inFlightPromise = null;
+      if (dirty) {
+        dirty = false;
+        // Run exactly one more flush when the first finishes with the latest state
+        return flushNow();
+      }
+    }
+  };
+
+  inFlightPromise = runWrite();
+  return inFlightPromise;
+}
 
 function scheduleElectronSave(): void {
   if (typeof window === 'undefined' || !window.electronAPI?.storeWrite) return;
@@ -59,19 +111,7 @@ function scheduleElectronSave(): void {
   }
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    // Never persist fileUrl or fileData to file
-    const cleanDocs = inMemoryData.documents.map(d => ({
-      ...d,
-      fileData: undefined,
-      fileUrl: undefined,
-    }));
-    const payload: VelaStoreData = {
-      ...inMemoryData,
-      documents: cleanDocs,
-    };
-    window.electronAPI!.storeWrite(JSON.stringify(payload, null, 2)).catch(err => {
-      console.error('[StorageService] storeWrite failed:', err);
-    });
+    flushNow();
   }, 300);
 }
 
@@ -515,5 +555,7 @@ export const StorageService = {
         } catch {}
       });
     }
-  }
+  },
+
+  flushNow,
 };

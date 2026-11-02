@@ -176,10 +176,15 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed top-14 right-8 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search in document"
+      className="fixed top-14 right-8 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+    >
       <div className="bg-[#121622] border border-white/20 rounded-xl shadow-2xl p-2.5 flex items-center gap-2 backdrop-blur-md w-80 text-xs text-slate-200">
         {isSearching ? (
-          <Loader2 className="w-4 h-4 text-indigo-400 shrink-0 ml-1 animate-spin" />
+          <Loader2 className="w-4 h-4 text-accent-400 shrink-0 ml-1 animate-spin" />
         ) : (
           <Search className="w-4 h-4 text-slate-400 shrink-0 ml-1" />
         )}
@@ -191,6 +196,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           onChange={(e) => setSearchTerm(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Find in document..."
+          aria-label="Search term"
           className="bg-transparent border-none outline-none flex-1 text-xs text-white placeholder-slate-500"
         />
 
@@ -210,6 +216,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             disabled={matches.length === 0}
             className="p-1 hover:bg-white/10 rounded text-slate-400 hover:text-white disabled:opacity-30"
             title="Previous Match (Shift+Enter)"
+            aria-label="Previous match"
           >
             <ChevronUp className="w-3.5 h-3.5" />
           </button>
@@ -218,6 +225,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             disabled={matches.length === 0}
             className="p-1 hover:bg-white/10 rounded text-slate-400 hover:text-white disabled:opacity-30"
             title="Next Match (Enter)"
+            aria-label="Next match"
           >
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
@@ -225,6 +233,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             onClick={handleClose}
             className="p-1 hover:bg-white/10 rounded text-slate-400 hover:text-white ml-0.5"
             title="Close (Esc)"
+            aria-label="Close search"
           >
             <X className="w-3.5 h-3.5" />
           </button>

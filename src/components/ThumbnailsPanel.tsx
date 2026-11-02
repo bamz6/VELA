@@ -188,15 +188,24 @@ export const ThumbnailsPanel: React.FC<ThumbnailsPanelProps> = React.memo(({
             return (
               <div
                 key={pageNum}
+                role="button"
+                tabIndex={0}
+                aria-label={`Go to page ${pageNum}`}
                 onClick={() => onSelectPage(pageNum)}
-                className="flex flex-col items-center gap-1.5 cursor-pointer group"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectPage(pageNum);
+                  }
+                }}
+                className="flex flex-col items-center gap-1.5 cursor-pointer group focus:outline-none focus:ring-1 focus:ring-accent-500 rounded"
                 style={{ height: `${THUMBNAIL_CARD_HEIGHT}px`, marginBottom: `${THUMBNAIL_GAP}px` }}
               >
                 {/* Miniature Page Card */}
                 <div
                   className={`w-24 h-32 rounded transition-all duration-150 overflow-hidden relative flex items-center justify-center ${
                     isActive
-                      ? 'ring-2 ring-indigo-500 shadow-lg shadow-indigo-500/25 bg-[#fdfbf7]'
+                      ? 'ring-2 ring-accent-500 shadow-lg shadow-accent-500/25 bg-[#fdfbf7]'
                       : 'bg-[#f4f0ea]/90 hover:bg-[#faf7f2] opacity-80 group-hover:opacity-100 shadow-sm'
                   }`}
                 >
@@ -205,7 +214,7 @@ export const ThumbnailsPanel: React.FC<ThumbnailsPanelProps> = React.memo(({
 
                 <span
                   className={`text-[11px] font-mono transition-colors ${
-                    isActive ? 'text-indigo-400 font-semibold' : 'text-slate-500 group-hover:text-slate-300'
+                    isActive ? 'text-accent-400 font-semibold' : 'text-slate-500 group-hover:text-slate-300'
                   }`}
                 >
                   {pageNum}

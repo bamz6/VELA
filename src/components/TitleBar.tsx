@@ -60,7 +60,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       {/* Left: App Logo & Brand */}
       <div className="flex items-center gap-3 min-w-[210px] shrink-0 pr-3 app-no-drag">
         {/* Official VELA Glowing Document Logo */}
-        <div className="w-7 h-7 rounded-lg overflow-hidden flex items-center justify-center shadow-md shadow-indigo-950/80 border border-indigo-500/20">
+        <div className="w-7 h-7 rounded-lg overflow-hidden flex items-center justify-center shadow-md shadow-accent-950/80 border border-accent-500/20">
           <VelaLogo size={28} variant="icon" />
         </div>
 
@@ -75,14 +75,27 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       </div>
 
       {/* Center: Tabs Bar */}
-      <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-4xl px-2 app-no-drag">
+      <div
+        role="tablist"
+        aria-label="Document tabs"
+        className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-4xl px-2 app-no-drag"
+      >
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
           return (
             <div
               key={tab.id}
+              role="tab"
+              aria-selected={isActive}
+              tabIndex={0}
               onClick={() => onSelectTab(tab.id)}
-              className={`group flex items-center gap-2 h-7 px-3 rounded-md text-xs cursor-pointer transition-all duration-150 border select-none max-w-[240px] app-no-drag ${
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectTab(tab.id);
+                }
+              }}
+              className={`group flex items-center gap-2 h-7 px-3 rounded-md text-xs cursor-pointer transition-all duration-150 border select-none max-w-[240px] app-no-drag focus:outline-none focus:ring-1 focus:ring-accent-400 ${
                 isActive
                   ? 'bg-[#161b26] border-white/10 text-slate-100 shadow-sm shadow-black/40'
                   : 'bg-transparent border-transparent text-slate-400 hover:bg-white/[0.04] hover:text-slate-300'
@@ -94,9 +107,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               </div>
               <span className="truncate font-medium">{tab.filename}</span>
               <button
+                type="button"
                 onClick={(e) => onCloseTab(tab.id, e)}
-                className="opacity-0 group-hover:opacity-100 hover:bg-white/10 p-0.5 rounded text-slate-400 hover:text-slate-200 transition-opacity ml-1 app-no-drag"
+                className="opacity-0 group-hover:opacity-100 hover:bg-white/10 p-0.5 rounded text-slate-400 hover:text-slate-200 transition-opacity ml-1 app-no-drag focus:opacity-100 focus:outline-none focus:ring-1 focus:ring-accent-400"
                 title="Close Tab"
+                aria-label={`Close tab ${tab.filename}`}
               >
                 <X className="w-3 h-3" />
               </button>
@@ -105,9 +120,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         })}
 
         <button
+          type="button"
           onClick={onNewTab}
-          className="w-6 h-6 rounded flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-white/[0.06] transition-colors app-no-drag"
-          title="Open another document"
+          className="w-6 h-6 rounded flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-white/[0.06] transition-colors app-no-drag focus:outline-none focus:ring-1 focus:ring-accent-400"
+          title="New Tab"
+          aria-label="New Tab"
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
@@ -116,23 +133,29 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       {/* Right: Windows Desktop Window Controls */}
       <div className="flex items-center gap-1 shrink-0 ml-2 app-no-drag">
         <button
+          type="button"
           onClick={handleMinimize}
-          className="w-8 h-7 flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-white/[0.06] rounded transition-colors app-no-drag"
+          className="w-8 h-7 flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-white/[0.06] rounded transition-colors app-no-drag focus:outline-none focus:ring-1 focus:ring-accent-400"
           title="Minimize"
+          aria-label="Minimize"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
         <button
+          type="button"
           onClick={handleMaximize}
-          className="w-8 h-7 flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-white/[0.06] rounded transition-colors app-no-drag"
+          className="w-8 h-7 flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-white/[0.06] rounded transition-colors app-no-drag focus:outline-none focus:ring-1 focus:ring-accent-400"
           title={isMaximizedState ? 'Restore' : 'Maximize'}
+          aria-label={isMaximizedState ? 'Restore' : 'Maximize'}
         >
           {isMaximizedState ? <Minimize2 className="w-3 h-3" /> : <Square className="w-3 h-3" />}
         </button>
         <button
+          type="button"
           onClick={handleClose}
-          className="w-8 h-7 flex items-center justify-center text-slate-400 hover:text-white hover:bg-rose-600/80 rounded transition-colors app-no-drag"
-          title="Close window"
+          className="w-8 h-7 flex items-center justify-center text-slate-400 hover:text-white hover:bg-rose-600/80 rounded transition-colors app-no-drag focus:outline-none focus:ring-1 focus:ring-rose-500"
+          title="Close Window"
+          aria-label="Close Window"
         >
           <X className="w-3.5 h-3.5" />
         </button>

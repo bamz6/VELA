@@ -91,13 +91,17 @@ echo =====================================================================
 echo  [SUCCESS] VELA INSTALLER BUILT SUCCESSFULLY!
 echo =====================================================================
 echo.
-set "TARGET_EXE=%CURRENT_DIR%\release\VELA-Setup-1.0.0.exe"
+set "TARGET_EXE="
+for %%F in ("%CURRENT_DIR%\release\VELA-Setup-*.exe") do set "TARGET_EXE=%%~fF"
+if not defined TARGET_EXE if exist "%CURRENT_DIR%\release\VELA-Setup.exe" set "TARGET_EXE=%CURRENT_DIR%\release\VELA-Setup.exe"
 
-if exist "%TARGET_EXE%" (
-    for %%F in ("%TARGET_EXE%") do (
-        set /a SIZE_MB=%%~zF / 1048576
-        echo   File: %%~fF
-        echo   Size: !SIZE_MB! MB (%%~zF bytes)
+if defined TARGET_EXE (
+    if exist "%TARGET_EXE%" (
+        for %%F in ("%TARGET_EXE%") do (
+            set /a SIZE_MB=%%~zF / 1048576
+            echo   File: %%~fF
+            echo   Size: !SIZE_MB! MB (%%~zF bytes)
+        )
     )
 ) else (
     echo   Installer folder: %CURRENT_DIR%\release\

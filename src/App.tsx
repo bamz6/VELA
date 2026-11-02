@@ -13,6 +13,8 @@ import {
 import { StorageService } from './services/storage';
 import { PDFManager } from './services/pdfManager';
 import { PDFService } from './services/pdfService';
+import { exportCurrentPageWithNotes } from './utils/pdfExport';
+import { exportAllNotesMarkdown } from './utils/markdownExport';
 
 import { TitleBar } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
@@ -30,6 +32,27 @@ const LibraryScreen = lazy(() => import('./components/LibraryScreen').then((m) =
 const SettingsScreen = lazy(() => import('./components/SettingsScreen').then((m) => ({ default: m.SettingsScreen })));
 const RightPanel = lazy(() => import('./components/RightPanel').then((m) => ({ default: m.RightPanel })));
 
+const VALID_ACCENTS = new Set<string>(['indigo', 'violet', 'sky', 'emerald', 'amber']);
+
+function validateAccent(val: any): string {
+  return typeof val === 'string' && VALID_ACCENTS.has(val) ? val : 'indigo';
+}
+
+// Set once before first paint from stored value to avoid a flash
+if (typeof document !== 'undefined') {
+  try {
+    const raw = localStorage.getItem('vela-store-data');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      document.documentElement.dataset.accent = validateAccent(parsed?.settings?.accentColor);
+    } else {
+      document.documentElement.dataset.accent = 'indigo';
+    }
+  } catch {
+    document.documentElement.dataset.accent = 'indigo';
+  }
+}
+
 export default function App() {
   // Persistence state
   const [isStorageReady, setIsStorageReady] = useState(false);
@@ -40,6 +63,11 @@ export default function App() {
   const [notes, setNotes] = useState<Note[]>(() => StorageService.getNotes());
   const [highlights, setHighlights] = useState<Highlight[]>(() => StorageService.getHighlights());
   const [settings, setSettings] = useState<AppSettings>(() => StorageService.getSettings());
+
+  // Apply accent color theme to documentElement
+  useEffect(() => {
+    document.documentElement.dataset.accent = validateAccent(settings.accentColor);
+  }, [settings.accentColor]);
 
   // Load storage once at startup before first render
   useEffect(() => {
@@ -214,9 +242,28 @@ export default function App() {
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        performAutoSave();
+        StorageService.flushNow();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    let unlistenFlushStore: (() => void) | undefined;
+    if (window.electronAPI?.onFlushStore) {
+      unlistenFlushStore = window.electronAPI.onFlushStore(async () => {
+        performAutoSave();
+        await StorageService.flushNow();
+        window.electronAPI?.storeFlushed?.();
+      });
+    }
+
     return () => {
       window.clearInterval(intervalId);
       window.removeEventListener('beforeunload', handleBeforeUnload);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (unlistenFlushStore) unlistenFlushStore();
     };
   }, [isStorageReady, currentView, activeTabId]);
 
@@ -349,6 +396,39 @@ export default function App() {
     }
     window.print();
   }, [activeDocument]);
+
+  // Export current page with notes & highlights overlaid
+  const [exportNotification, setExportNotification] = useState<string | null>(null);
+
+  const handleExportWithNotes = useCallback(async () => {
+    if (!currentPdfDoc || !activeDocument || !activeTab) return;
+    setExportNotification('Exporting page with notes...');
+    try {
+      const res = await exportCurrentPageWithNotes({
+        pdfDoc: currentPdfDoc,
+        pageNumber: activeTab.currentPage,
+        documentTitle: activeDocument.title || activeDocument.filename,
+        notes: notes.filter((n) => n.documentId === activeDocument.id),
+        highlights: highlights.filter((h) => h.documentId === activeDocument.id),
+      });
+
+      if (res.canceled) {
+        setExportNotification(null);
+        return;
+      }
+
+      if (res.success) {
+        setExportNotification(`Page ${activeTab.currentPage} with notes exported successfully!`);
+        setTimeout(() => setExportNotification(null), 3500);
+      } else {
+        setExportNotification(`Export failed: ${res.error || 'Unknown error'}`);
+        setTimeout(() => setExportNotification(null), 4000);
+      }
+    } catch (err: any) {
+      setExportNotification(`Export failed: ${err?.message || String(err)}`);
+      setTimeout(() => setExportNotification(null), 4000);
+    }
+  }, [currentPdfDoc, activeDocument, activeTab, notes, highlights]);
 
   // Keyboard shortcuts listener
   useEffect(() => {
@@ -579,7 +659,7 @@ export default function App() {
   }, []);
 
   // Helper to activate or create tab
-  const activateDocumentTab = useCallback((doc: DocumentItem) => {
+  const activateDocumentTab = useCallback((doc: DocumentItem, targetPage?: number) => {
     // Update last opened
     setDocuments((prev) =>
       prev.map((d) =>
@@ -596,13 +676,22 @@ export default function App() {
     const existingTab = tabs.find((t) => t.documentId === doc.id);
     if (existingTab) {
       handleSelectTab(existingTab.id);
+      if (typeof targetPage === 'number' && targetPage >= 1) {
+        setTabs((prev) =>
+          prev.map((t) => (t.id === existingTab.id ? { ...t, currentPage: targetPage } : t))
+        );
+        setDocuments((prev) =>
+          prev.map((d) => (d.id === doc.id ? { ...d, currentPage: targetPage } : d))
+        );
+      }
     } else {
+      const pageToOpen = typeof targetPage === 'number' && targetPage >= 1 ? targetPage : (doc.currentPage || 1);
       const newTab: TabItem = {
         id: `tab-${doc.id}-${Date.now()}`,
         documentId: doc.id,
         title: doc.title,
         filename: doc.filename,
-        currentPage: doc.currentPage || 1,
+        currentPage: pageToOpen,
         zoom: settings.defaultZoom,
         viewMode: settings.defaultViewMode,
         scrollTop: 0
@@ -614,7 +703,7 @@ export default function App() {
   }, [tabs, settings, handleSelectTab]);
 
   // Open a specific document (verifies path in main process if filePath exists)
-  const handleOpenDocument = useCallback(async (docId: string) => {
+  const handleOpenDocument = useCallback(async (docId: string, targetPage?: number) => {
     const doc = documents.find((d) => d.id === docId);
     if (!doc) return;
 
@@ -625,7 +714,7 @@ export default function App() {
       const res = await window.electronAPI.openPath(doc.filePath);
       if (res && res.error === 'FILE_NOT_FOUND') {
         setMissingFileDocId(doc.id);
-        activateDocumentTab(doc);
+        activateDocumentTab(doc, targetPage);
         return;
       }
       if (res && res.url) {
@@ -643,7 +732,7 @@ export default function App() {
       }
     }
 
-    activateDocumentTab(doc);
+    activateDocumentTab(doc, targetPage);
   }, [documents, activateDocumentTab]);
 
   // Locate missing file through file picker
@@ -720,6 +809,36 @@ export default function App() {
     );
   }, [activeTabId]);
 
+  // Settings update handler that immediately syncs settings, persists, and updates open tabs
+  const handleUpdateSettings = useCallback((newVals: Partial<AppSettings>) => {
+    setSettings((prev) => {
+      const nextSettings = { ...prev, ...newVals };
+      StorageService.saveSettings(nextSettings);
+      StorageService.flushNow();
+      return nextSettings;
+    });
+
+    if (typeof newVals.defaultZoom === 'number') {
+      const newZoom = newVals.defaultZoom;
+      setTabs((prevTabs) =>
+        prevTabs.map((t) => ({
+          ...t,
+          zoom: newZoom,
+        }))
+      );
+    }
+
+    if (newVals.defaultViewMode) {
+      const newMode = newVals.defaultViewMode;
+      setTabs((prevTabs) =>
+        prevTabs.map((t) => ({
+          ...t,
+          viewMode: newMode,
+        }))
+      );
+    }
+  }, []);
+
   // Bookmark toggle
   const isCurrentPageBookmarked = bookmarks.some(
     (b) => b.documentId === activeDocument?.id && b.page === activeTab?.currentPage
@@ -728,15 +847,18 @@ export default function App() {
   const handleToggleBookmark = useCallback(() => {
     if (!activeDocument || !activeTab) return;
     if (isCurrentPageBookmarked) {
-      setBookmarks((prev) =>
-        prev.filter(
+      setBookmarks((prev) => {
+        const next = prev.filter(
           (b) =>
             !(
               b.documentId === activeDocument.id &&
               b.page === activeTab.currentPage
             )
-        )
-      );
+        );
+        StorageService.saveBookmarks(next);
+        StorageService.flushNow();
+        return next;
+      });
     } else {
       const newBookmark: Bookmark = {
         id: `bm-${Date.now()}`,
@@ -745,7 +867,12 @@ export default function App() {
         page: activeTab.currentPage,
         createdAt: new Date().toLocaleDateString()
       };
-      setBookmarks((prev) => [newBookmark, ...prev]);
+      setBookmarks((prev) => {
+        const next = [newBookmark, ...prev];
+        StorageService.saveBookmarks(next);
+        StorageService.flushNow();
+        return next;
+      });
     }
   }, [activeDocument, activeTab, isCurrentPageBookmarked]);
 
@@ -771,11 +898,21 @@ export default function App() {
       createdAt: 'Today',
       timestamp: `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`
     };
-    setNotes((prev) => [newNote, ...prev]);
+    setNotes((prev) => {
+      const next = [newNote, ...prev];
+      StorageService.saveNotes(next);
+      StorageService.flushNow();
+      return next;
+    });
   }, [activeDocument]);
 
   const handleDeleteNote = useCallback((noteId: string) => {
-    setNotes((prev) => prev.filter((n) => n.id !== noteId));
+    setNotes((prev) => {
+      const next = prev.filter((n) => n.id !== noteId);
+      StorageService.saveNotes(next);
+      StorageService.flushNow();
+      return next;
+    });
   }, []);
 
   // Highlights
@@ -795,11 +932,21 @@ export default function App() {
       createdAt: new Date().toISOString(),
       rects
     };
-    setHighlights((prev) => [newHl, ...prev]);
+    setHighlights((prev) => {
+      const next = [newHl, ...prev];
+      StorageService.saveHighlights(next);
+      StorageService.flushNow();
+      return next;
+    });
   }, [activeDocument]);
 
   const handleDeleteHighlight = useCallback((hlId: string) => {
-    setHighlights((prev) => prev.filter((h) => h.id !== hlId));
+    setHighlights((prev) => {
+      const next = prev.filter((h) => h.id !== hlId);
+      StorageService.saveHighlights(next);
+      StorageService.flushNow();
+      return next;
+    });
   }, []);
 
   // Search state sync handler
@@ -1106,15 +1253,31 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+  const handleExportAllNotesMarkdown = useCallback(async () => {
+    setExportNotification('Exporting all notes to Markdown...');
+    const res = await exportAllNotesMarkdown(documents, notes, highlights);
+    if (res.canceled) {
+      setExportNotification(null);
+      return;
+    }
+    if (res.success) {
+      setExportNotification('All notes & highlights exported to Markdown successfully!');
+      setTimeout(() => setExportNotification(null), 3500);
+    } else {
+      setExportNotification(`Export failed: ${res.error || 'Unknown error'}`);
+      setTimeout(() => setExportNotification(null), 4000);
+    }
+  }, [documents, notes, highlights]);
+
   if (!isStorageReady) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-[#0b0e14] text-[#94a3b8]">
         <div className="flex flex-col items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl overflow-hidden shadow-2xl shadow-indigo-950 border border-indigo-500/30 flex items-center justify-center bg-[#090b12]">
+          <div className="w-16 h-16 rounded-2xl overflow-hidden shadow-2xl shadow-accent-950 border border-accent-500/30 flex items-center justify-center bg-[#090b12]">
             <VelaLogo size={64} variant="icon" />
           </div>
           <div className="flex items-center gap-2">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-accent-500 border-t-transparent" />
             <span className="text-xs font-mono tracking-widest uppercase text-slate-400">Loading VELA...</span>
           </div>
         </div>
@@ -1140,8 +1303,8 @@ export default function App() {
 
       {/* Drag & Drop Visual State */}
       {isDraggingFile && (
-        <div className="absolute inset-0 z-50 bg-[#090d16]/90 backdrop-blur-md flex flex-col items-center justify-center border-4 border-dashed border-indigo-500 m-4 rounded-2xl animate-in fade-in duration-150">
-          <div className="w-16 h-16 rounded-full bg-indigo-600/20 text-indigo-400 flex items-center justify-center mb-4 ring-8 ring-indigo-500/10">
+        <div className="absolute inset-0 z-50 bg-[#090d16]/90 backdrop-blur-md flex flex-col items-center justify-center border-4 border-dashed border-accent-500 m-4 rounded-2xl animate-in fade-in duration-150">
+          <div className="w-16 h-16 rounded-full bg-accent-600/20 text-accent-400 flex items-center justify-center mb-4 ring-8 ring-accent-500/10">
             <UploadCloud className="w-8 h-8" />
           </div>
           <h2 className="text-2xl font-serif font-medium text-white">
@@ -1200,6 +1363,8 @@ export default function App() {
           <Suspense fallback={<div className="flex-1 bg-[#0b0e14]" />}>
             <LibraryScreen
               documents={documents}
+              notes={notes}
+              highlights={highlights}
               onOpenDocument={handleOpenDocument}
               onRemoveDocument={handleRemoveDocument}
               onImportClick={handleOpenFilePicker}
@@ -1211,9 +1376,10 @@ export default function App() {
           <Suspense fallback={<div className="flex-1 bg-[#0b0e14]" />}>
             <SettingsScreen
               settings={settings}
-              onUpdateSettings={(newVals) => setSettings({ ...settings, ...newVals })}
+              onUpdateSettings={handleUpdateSettings}
               onClearHistory={handleClearHistory}
               onExportNotes={handleExportNotes}
+              onExportAllNotes={handleExportAllNotesMarkdown}
             />
           </Suspense>
         )}
@@ -1232,6 +1398,7 @@ export default function App() {
               isBookmarked={isCurrentPageBookmarked}
               onToggleBookmark={handleToggleBookmark}
               onPrint={handlePrint}
+              onExportWithNotes={handleExportWithNotes}
               isRightPanelOpen={isRightPanelOpen}
               onToggleRightPanel={() => setIsRightPanelOpen(!isRightPanelOpen)}
               isDistractionFree={isDistractionFree}
@@ -1300,10 +1467,23 @@ export default function App() {
                     onAddNote={handleAddNote}
                     onDeleteNote={handleDeleteNote}
                     onDeleteHighlight={handleDeleteHighlight}
+                    onExportWithNotes={handleExportWithNotes}
                   />
                 </Suspense>
               )}
             </div>
+
+            {/* Export Notification Toast */}
+            {exportNotification && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="absolute bottom-12 right-6 z-50 px-3.5 py-2 rounded-lg bg-[#141924] border border-accent-500/40 text-slate-200 text-xs shadow-2xl flex items-center gap-2 pointer-events-none"
+              >
+                <div className="w-2 h-2 rounded-full bg-accent-400 animate-pulse" />
+                <span>{exportNotification}</span>
+              </div>
+            )}
 
             {/* Bottom Status Bar */}
             <StatusBar

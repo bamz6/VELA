@@ -33,6 +33,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   printPdf: (token: string) => {
     return ipcRenderer.invoke('print-pdf', token);
   },
+  savePdfDialog: (defaultName: string, dataBase64: string) => {
+    return ipcRenderer.invoke('dialog-save-pdf', { defaultName, dataBase64 });
+  },
+  saveTextDialog: (defaultName: string, content: string, filters?: { name: string; extensions: string[] }[]) => {
+    return ipcRenderer.invoke('dialog-save-text', { defaultName, content, filters });
+  },
   openFileDialog: () => {
     return ipcRenderer.invoke('dialog-open-file');
   },
@@ -87,5 +93,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => {
       ipcRenderer.removeListener('open-file', listener);
     };
+  },
+  onFlushStore: (callback: () => void) => {
+    const listener = () => {
+      callback();
+    };
+    ipcRenderer.on('flush-store', listener);
+    return () => {
+      ipcRenderer.removeListener('flush-store', listener);
+    };
+  },
+  storeFlushed: () => {
+    ipcRenderer.send('store-flushed');
   },
 });
