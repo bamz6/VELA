@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AppSettings, AccentColor, PaperTone } from '../types';
 import {
   Palette,
@@ -26,6 +26,27 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onExportNotes,
   onExportAllNotes
 }) => {
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isResetModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setIsResetModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    const timer = setTimeout(() => {
+      cancelButtonRef.current?.focus();
+    }, 50);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      clearTimeout(timer);
+    };
+  }, [isResetModalOpen]);
+
   const accentColors: { id: AccentColor; name: string; hex: string }[] = [
     { id: 'indigo', name: 'Indigo Aura', hex: '#6366f1' },
     { id: 'violet', name: 'Deep Violet', hex: '#8b5cf6' },
@@ -235,7 +256,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
               <button
                 type="button"
-                onClick={onClearHistory}
+                onClick={() => setIsResetModalOpen(true)}
                 className="flex items-center gap-2 px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 rounded-lg text-xs font-medium transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -244,6 +265,53 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </div>
           </div>
         </section>
+
+        {/* Reset Confirmation In-App Modal */}
+        {isResetModalOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reset-modal-title"
+            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+          >
+            <div className="bg-[#121622] border border-rose-500/30 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20 shrink-0">
+                  <RotateCcw className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 id="reset-modal-title" className="text-base font-semibold text-white">
+                    Reset VELA?
+                  </h3>
+                  <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
+                    Reset VELA? This deletes your library, notes, bookmarks, highlights and settings from this computer. This cannot be undone.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  ref={cancelButtonRef}
+                  type="button"
+                  onClick={() => setIsResetModalOpen(false)}
+                  className="px-4 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-300 text-xs font-medium transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsResetModalOpen(false);
+                    onClearHistory();
+                  }}
+                  className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium transition-colors shadow-lg shadow-rose-600/30"
+                >
+                  Reset everything
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* About VELA & Brand Identity */}
         <section className="space-y-4 pt-4 border-t border-white/[0.06]">
@@ -257,17 +325,50 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <VelaLogo size={108} variant="full" />
             </div>
 
-            <div className="space-y-2 text-center sm:text-left">
+            <div className="space-y-2.5 text-center sm:text-left">
               <div className="flex items-center justify-center sm:justify-start gap-2">
                 <span className="text-xl font-bold font-mono tracking-widest text-white">VELA</span>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-accent-500/15 border border-accent-500/30 text-accent-300 font-mono">v0.1.0</span>
               </div>
-              <p className="text-xs text-slate-300 font-medium">
-                Distraction-Free Desktop PDF Reader & Annotation Studio
+              <p className="text-xs text-accent-300 font-semibold tracking-wide">
+                Created by Bamz
               </p>
-              <p className="text-[11px] text-slate-400 leading-relaxed max-w-lg">
-                Crafted for deep literature study, philosophical treatises, and scientific research. Features offline local-first storage, bilingual Arabic and Latin text indexing, and high-performance continuous virtualization.
-              </p>
+              <div className="text-[12px] text-slate-300 leading-relaxed max-w-lg space-y-1">
+                <p>An independent developer and philosophy enthusiast from Algeria.</p>
+                <p>I build software driven by curiosity, creativity, and purpose.</p>
+                <p>
+                  <strong className="text-white font-medium">VELA</strong> is my vision of a distraction-free reading experience.
+                </p>
+                <p>Designed for readers, researchers, and curious minds.</p>
+                <p className="text-slate-400 pt-1.5 flex items-center justify-center sm:justify-start gap-2 flex-wrap text-[11px]">
+                  <span>
+                    Instagram:{' '}
+                    <a
+                      href="https://instagram.com/b1ams_"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-accent-400 hover:text-accent-300 underline underline-offset-2 transition-colors font-mono"
+                    >
+                      [@b1ams_]
+                    </a>
+                  </span>
+                  <span className="text-slate-600">·</span>
+                  <span>
+                    GitHub:{' '}
+                    <a
+                      href="https://github.com/bamz6"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-accent-400 hover:text-accent-300 underline underline-offset-2 transition-colors font-mono"
+                    >
+                      [@bamz6]
+                    </a>
+                  </span>
+                </p>
+                <p className="text-[11px] text-slate-400 italic pt-0.5">
+                  Building ideas into things that matter.
+                </p>
+              </div>
               <div className="pt-2 flex items-center justify-center sm:justify-start gap-3">
                 <a
                   href="/favicon.svg"

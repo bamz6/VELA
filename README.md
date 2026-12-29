@@ -131,3 +131,16 @@ git push origin v1.0.0
 3. Select **VELA PDF Reader** from the list.
 4. Check the box **"Always use this app to open .pdf files"** and click **OK**.
 5. Alternatively, open Windows **Settings** → **Apps** → **Default apps** → search for `.pdf` and choose **VELA**.
+
+---
+
+## Adding a setting
+
+To add a new user setting to VELA safely without regressions, follow the 5-step lifecycle:
+
+1. **Type**: Define the setting key and value type in `AppSettings` within `src/types/index.ts`.
+2. **Default & Validation**: Add its default value to `DEFAULT_SETTINGS` and strict runtime type/fallback handling in `validateSettings` in `src/services/storage.ts`.
+3. **Settings Control**: Add the UI control (e.g., toggle, select, buttons) in `src/components/SettingsScreen.tsx` wired to `onUpdateSettings({ [key]: value })`.
+4. **Consumer**: Read and apply `settings.<key>` in the viewer, toolbar, or application components outside SettingsScreen (guarded by static scan tests).
+5. **Test**: Add automated tests to `tests/unit.test.ts` verifying default behavior, corrupt data recovery, and consumer effect/layout updates.
+

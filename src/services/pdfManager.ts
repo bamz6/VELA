@@ -1,4 +1,11 @@
 import * as pdfjsLib from 'pdfjs-dist';
+import {
+  parseOutline,
+  extractPdfMetadata,
+  extractPdfOutline,
+  getPageText,
+  resolvePdfDestinationPage,
+} from '../utils/pdfHelpers';
 
 if (typeof window !== 'undefined') {
   const base = import.meta.env.BASE_URL || './';
@@ -16,6 +23,13 @@ export interface PDFEntry {
 export const PDFManager = {
   instances: new Map<string, { loadingTask: any; pdfDoc: pdfjsLib.PDFDocumentProxy; source: PDFSource }>(),
   loadingPromises: new Map<string, Promise<pdfjsLib.PDFDocumentProxy>>(),
+
+  // Pure helpers operating on already-opened PDFDocumentProxy instances
+  parseOutline,
+  extractMetadata: extractPdfMetadata,
+  extractOutline: extractPdfOutline,
+  getPageText,
+  resolveDestinationPage: resolvePdfDestinationPage,
 
   // Resolve cMapUrl and standardFontDataUrl relative to the current location (works in dev and file://)
   getCMapUrl(): string {

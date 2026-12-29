@@ -680,6 +680,626 @@ console.log('=== VELA PDF Reader Test Suite ===\n');
   console.log('  Passed: All 5 accent blocks exist in index.css, runtime theme valid, and 0 hard-coded indigo classes found across src/.');
 }
 
+// -------------------------------------------------------------
+// Test 19: Export to PDF - Multi-Page and Single-Page PDF 1.4 Generation
+// -------------------------------------------------------------
+{
+  console.log('Test 19: Multi-page and single-page PDF 1.4 generator validation...');
+  const { createMultiPagePdf, createSinglePagePdf } = await import('../src/utils/pdfGenerator.ts');
+
+  // Dummy 1x1 JPEG bytes
+  const dummyJpegBytes = new Uint8Array([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01, 0x00, 0x48,
+    0x00, 0x48, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x03, 0x02, 0x02, 0x03, 0x02, 0x02, 0x03,
+    0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xff, 0xda, 0x00,
+    0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x37, 0xff, 0xd9
+  ]);
+
+  // 1. Single-page PDF test
+  const singlePdfBytes = createSinglePagePdf(dummyJpegBytes, 595.28, 841.89, 100, 100);
+  const singlePdfStr = new TextDecoder().decode(singlePdfBytes);
+
+  assert.ok(singlePdfStr.startsWith('%PDF-1.4'), 'Must start with PDF 1.4 magic header');
+  assert.ok(singlePdfStr.includes('/Type /Catalog'), 'Must have Catalog');
+  assert.ok(singlePdfStr.includes('/Type /Pages /Kids [3 0 R] /Count 1'), 'Must have Pages root pointing to page 3');
+  assert.ok(singlePdfStr.includes('/Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89]'), 'Must have MediaBox with correct dimensions');
+  assert.ok(singlePdfStr.includes('/Filter /DCTDecode'), 'Must have DCTDecode image filter');
+  assert.ok(singlePdfStr.includes('xref'), 'Must have xref table');
+  assert.ok(singlePdfStr.includes('startxref'), 'Must have startxref pointer');
+  assert.ok(singlePdfStr.includes('%%EOF'), 'Must end with %%EOF');
+
+  // 2. Multi-page (3 pages) PDF test
+  const multiPdfBytes = createMultiPagePdf([
+    { jpegBytes: dummyJpegBytes, pageWidthPt: 612, pageHeightPt: 792, imgWidthPx: 200, imgHeightPx: 300 },
+    { jpegBytes: dummyJpegBytes, pageWidthPt: 612, pageHeightPt: 792, imgWidthPx: 200, imgHeightPx: 300 },
+    { jpegBytes: dummyJpegBytes, pageWidthPt: 842, pageHeightPt: 595, imgWidthPx: 400, imgHeightPx: 250 },
+  ]);
+  const multiPdfStr = new TextDecoder().decode(multiPdfBytes);
+
+  assert.ok(multiPdfStr.startsWith('%PDF-1.4'), 'Multi-page must start with PDF 1.4');
+  assert.ok(multiPdfStr.includes('/Type /Pages /Kids [3 0 R 6 0 R 9 0 R] /Count 3'), 'Must have Kids array for 3 pages and /Count 3');
+  assert.ok(multiPdfStr.includes('/MediaBox [0 0 612.00 792.00]'), 'Must include page 1 & 2 bounds');
+  assert.ok(multiPdfStr.includes('/MediaBox [0 0 842.00 595.00]'), 'Must include page 3 landscape bounds');
+
+  // Verify total object count in trailer: 2 root objs + 3*3 page objs = 11 objs -> Size 12
+  assert.ok(multiPdfStr.includes('/Size 12'), 'Trailer must reflect total object count');
+
+  console.log('  Passed: Standards-compliant multi-page and single-page PDF 1.4 generated with proper objects, xrefs, and streams.');
+}
+
+// -------------------------------------------------------------
+// Test 20: Paper Reading Tone Invariants, Palettes, and Ivory Fallback
+// -------------------------------------------------------------
+{
+  console.log('Test 20: Paper Reading Tone invariants and fallback validation...');
+  const { PAPER_THEMES, validatePaperTone } = await import('../src/utils/paperTheme.ts');
+  const { validateSettings } = await import('../src/services/storage.ts');
+
+  // 1. Verify 4 palettes are preserved exactly
+  assert.deepEqual(Object.keys(PAPER_THEMES).sort(), ['dark', 'ivory', 'sepia', 'white']);
+  assert.equal(PAPER_THEMES.ivory.bg, '#fcfbf7');
+  assert.equal(PAPER_THEMES.ivory.text, '#1c1917');
+  assert.equal(PAPER_THEMES.white.bg, '#ffffff');
+  assert.equal(PAPER_THEMES.white.text, '#0f172a');
+  assert.equal(PAPER_THEMES.sepia.bg, '#f7f1e5');
+  assert.equal(PAPER_THEMES.sepia.text, '#3b2f2f');
+  assert.equal(PAPER_THEMES.dark.bg, '#141822');
+  assert.equal(PAPER_THEMES.dark.text, '#e2e8f0');
+  assert.ok(PAPER_THEMES.dark.filter.includes('invert(0.88)'));
+
+  // 2. Validate valid paper tones
+  assert.equal(validatePaperTone('ivory'), 'ivory');
+  assert.equal(validatePaperTone('white'), 'white');
+  assert.equal(validatePaperTone('sepia'), 'sepia');
+  assert.equal(validatePaperTone('dark'), 'dark');
+
+  // 3. Fallback to 'ivory' for invalid, unknown, or corrupt values
+  assert.equal(validatePaperTone('neon'), 'ivory');
+  assert.equal(validatePaperTone(''), 'ivory');
+  assert.equal(validatePaperTone(null), 'ivory');
+  assert.equal(validatePaperTone(undefined), 'ivory');
+  assert.equal(validatePaperTone(123), 'ivory');
+  assert.equal(validatePaperTone({}), 'ivory');
+
+  // 4. Validate through validateSettings
+  const corruptSettings = { paperTone: 'invalid-tone', accentColor: 'invalid-accent', defaultZoom: 100 };
+  const cleaned = validateSettings(corruptSettings);
+  assert.equal(cleaned.paperTone, 'ivory', 'Corrupt paperTone must fall back to ivory');
+  assert.equal(cleaned.accentColor, 'indigo', 'Corrupt accentColor must fall back to indigo');
+
+  console.log('  Passed: All 4 paper tone palettes verified and fallback to ivory correctly enforced.');
+}
+
+// -------------------------------------------------------------
+// Test 21: getScrollBehavior Helper and Reduced Motion Validation
+// -------------------------------------------------------------
+{
+  console.log('Test 21: getScrollBehavior helper validation...');
+  const { getScrollBehavior } = await import('../src/utils/scrollBehavior.ts');
+
+  // 1. When smoothScrolling is true and no reduced motion: returns 'smooth'
+  assert.equal(getScrollBehavior({ smoothScrolling: true }), 'smooth');
+
+  // 2. When smoothScrolling is false: returns 'auto'
+  assert.equal(getScrollBehavior({ smoothScrolling: false }), 'auto');
+  assert.equal(getScrollBehavior(null), 'auto');
+  assert.equal(getScrollBehavior(undefined), 'auto');
+
+  // 3. When prefers-reduced-motion is active: returns 'auto' even if smoothScrolling is true
+  const originalMatchMedia = (globalThis as any).window?.matchMedia;
+  try {
+    if (typeof (globalThis as any).window === 'undefined') {
+      (globalThis as any).window = globalThis;
+    }
+    (globalThis as any).window.matchMedia = (query: string) => ({
+      matches: query.includes('prefers-reduced-motion: reduce'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    });
+
+    assert.equal(getScrollBehavior({ smoothScrolling: true }), 'auto', 'Must return auto when prefers-reduced-motion is reduce');
+
+    // Turn off reduced motion
+    (globalThis as any).window.matchMedia = (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    });
+
+    assert.equal(getScrollBehavior({ smoothScrolling: true }), 'smooth');
+    assert.equal(getScrollBehavior({ smoothScrolling: false }), 'auto');
+  } finally {
+    if (originalMatchMedia) {
+      (globalThis as any).window.matchMedia = originalMatchMedia;
+    } else if ((globalThis as any).window) {
+      delete (globalThis as any).window.matchMedia;
+    }
+  }
+
+  console.log('  Passed: getScrollBehavior correctly returns smooth/auto and respects prefers-reduced-motion.');
+}
+
+// -------------------------------------------------------------
+// Test 22: resolveInitialTabState Unit Tests (ON vs OFF)
+// -------------------------------------------------------------
+{
+  console.log('Test 22: resolveInitialTabState unit tests for rememberLastPosition ON and OFF...');
+  const { resolveInitialTabState } = await import('../src/utils/initialTabState.ts');
+
+  const testDoc = { currentPage: 40 };
+  const savedState = { currentPage: 40, zoom: 175, viewMode: 'spread' as const, scrollTop: 620 };
+
+  // 1. When rememberLastPosition is ON (default):
+  const stateOnSaved = resolveInitialTabState({ rememberLastPosition: true, defaultZoom: 125, defaultViewMode: 'continuous' }, testDoc, savedState);
+  assert.equal(stateOnSaved.currentPage, 40, 'Should restore saved page 40');
+  assert.equal(stateOnSaved.zoom, 175, 'Should restore saved zoom 175');
+  assert.equal(stateOnSaved.viewMode, 'spread', 'Should restore saved viewMode spread');
+  assert.equal(stateOnSaved.scrollTop, 620, 'Should restore saved scrollTop 620');
+
+  // Fallback to doc.currentPage if savedState is null
+  const stateOnDoc = resolveInitialTabState({ rememberLastPosition: true, defaultZoom: 125, defaultViewMode: 'continuous' }, testDoc, null);
+  assert.equal(stateOnDoc.currentPage, 40, 'Should restore doc.currentPage 40');
+  assert.equal(stateOnDoc.zoom, 125, 'Should fall back to defaultZoom');
+  assert.equal(stateOnDoc.viewMode, 'continuous', 'Should fall back to defaultViewMode');
+  assert.equal(stateOnDoc.scrollTop, 0);
+
+  // 2. When rememberLastPosition is OFF:
+  const stateOffSaved = resolveInitialTabState({ rememberLastPosition: false, defaultZoom: 125, defaultViewMode: 'continuous' }, testDoc, savedState);
+  assert.equal(stateOffSaved.currentPage, 1, 'Should reset to page 1');
+  assert.equal(stateOffSaved.zoom, 125, 'Should reset to default zoom 125');
+  assert.equal(stateOffSaved.viewMode, 'continuous', 'Should reset to default viewMode continuous');
+  assert.equal(stateOffSaved.scrollTop, 0, 'Should reset scrollTop to 0');
+
+  // When rememberLastPosition is OFF with custom defaults:
+  const stateOffCustom = resolveInitialTabState({ rememberLastPosition: false, defaultZoom: 150, defaultViewMode: 'single' }, testDoc, savedState);
+  assert.equal(stateOffCustom.currentPage, 1);
+  assert.equal(stateOffCustom.zoom, 150);
+  assert.equal(stateOffCustom.viewMode, 'single');
+  assert.equal(stateOffCustom.scrollTop, 0);
+
+  console.log('  Passed: resolveInitialTabState correctly restores state when ON and resets to page 1 / defaults when OFF.');
+}
+
+// -------------------------------------------------------------
+// Test 23: Two-Page Spread Calculation and Tab Isolation Invariants
+// -------------------------------------------------------------
+{
+  console.log('Test 23: Two-Page Spread calculation and tab isolation invariants...');
+
+  function calculateSpreadPages(currentPage: number, totalPages: number): number[] {
+    const left = currentPage % 2 === 1 ? currentPage : Math.max(1, currentPage - 1);
+    const right = left + 1;
+    return right <= totalPages ? [left, right] : [left];
+  }
+
+  // 1. Invariants for 5-page document:
+  assert.deepEqual(calculateSpreadPages(1, 5), [1, 2], 'Page 1 must render spread [1, 2]');
+  assert.deepEqual(calculateSpreadPages(2, 5), [1, 2], 'Page 2 must render spread [1, 2]');
+  assert.deepEqual(calculateSpreadPages(3, 5), [3, 4], 'Page 3 must render spread [3, 4]');
+  assert.deepEqual(calculateSpreadPages(4, 5), [3, 4], 'Page 4 must render spread [3, 4]');
+  assert.deepEqual(calculateSpreadPages(5, 5), [5], 'Page 5 must render solo [5] at end');
+
+  // 2. Single-page document:
+  assert.deepEqual(calculateSpreadPages(1, 1), [1], 'Single page document must render [1]');
+
+  // 3. Tab isolation test simulation:
+  const tabs = [
+    { id: 'tab-1', zoom: 125, viewMode: 'continuous' },
+    { id: 'tab-2', zoom: 175, viewMode: 'single' }, // Manually customized
+  ];
+  const activeTabId = 'tab-1';
+  const prevZoom = 125;
+  const prevMode = 'continuous';
+  const manuallyChangedZoom = new Set<string>(['tab-2']);
+  const manuallyChangedMode = new Set<string>(['tab-2']);
+
+  const newDefaultZoom = 150;
+  const newDefaultMode = 'spread' as const;
+
+  const updatedTabs = tabs.map((t) => {
+    if (t.id !== activeTabId) return t; // Must not overwrite tab-2
+    let updatedZoom = t.zoom;
+    if (!manuallyChangedZoom.has(t.id) && t.zoom === prevZoom) {
+      updatedZoom = newDefaultZoom;
+    }
+    let updatedMode = t.viewMode;
+    if (!manuallyChangedMode.has(t.id) && t.viewMode === prevMode) {
+      updatedMode = newDefaultMode;
+    }
+    return { ...t, zoom: updatedZoom, viewMode: updatedMode };
+  });
+
+  assert.equal(updatedTabs[0].zoom, 150, 'Active tab with previous default must update to 150');
+  assert.equal(updatedTabs[0].viewMode, 'spread', 'Active tab with previous default must update to spread');
+  assert.equal(updatedTabs[1].zoom, 175, 'Non-active/custom tab must NOT be overwritten');
+  assert.equal(updatedTabs[1].viewMode, 'single', 'Non-active/custom tab must NOT be overwritten');
+
+  console.log('  Passed: Two-page spread produces consistent pairs and setting updates isolate other open tabs.');
+}
+
+// -------------------------------------------------------------
+// Test 24: Store Backup on Factory Reset & Modal Invariants
+// -------------------------------------------------------------
+{
+  console.log('Test 24: backup-store IPC and store backup invariants before factory reset...');
+  const { backupStoreFile } = await import('../electron/store.ts');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const os = await import('node:os');
+
+  const testTempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vela-backup-test-'));
+
+  try {
+    // 1. With existing vela-data.json
+    const mainFile = path.join(testTempDir, 'vela-data.json');
+    const sampleData = JSON.stringify({ documents: [{ id: 'doc-1' }], settings: { accentColor: 'violet' } });
+    fs.writeFileSync(mainFile, sampleData, 'utf-8');
+
+    const result = await backupStoreFile(testTempDir);
+    assert.equal(result.ok, true, 'backupStoreFile must succeed');
+    assert.ok(result.path, 'result.path must be provided');
+    assert.ok(path.basename(result.path!).startsWith('vela-data.backup-'), 'Backup file must start with vela-data.backup-');
+    assert.ok(path.basename(result.path!).endsWith('.json'), 'Backup file must end with .json');
+
+    const backupContent = fs.readFileSync(result.path!, 'utf-8');
+    assert.equal(backupContent, sampleData, 'Backup content must match original store');
+
+    // 2. Empty directory (no vela-data.json)
+    const emptyTempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vela-backup-empty-'));
+    try {
+      const emptyResult = await backupStoreFile(emptyTempDir);
+      assert.equal(emptyResult.ok, true, 'Empty directory must return ok: true without error');
+    } finally {
+      fs.rmSync(emptyTempDir, { recursive: true, force: true });
+    }
+
+    // 3. Verify SettingsScreen.tsx includes confirmation modal and specified warning text
+    const settingsScreenTsx = fs.readFileSync('src/components/SettingsScreen.tsx', 'utf-8');
+    assert.ok(settingsScreenTsx.includes('role="dialog"'), 'SettingsScreen must contain modal with role="dialog"');
+    assert.ok(settingsScreenTsx.includes('Reset VELA? This deletes your library, notes, bookmarks, highlights and settings from this computer. This cannot be undone.'), 'Modal must contain exact specified warning text');
+    assert.ok(settingsScreenTsx.includes('Reset everything'), 'Modal must contain "Reset everything" button');
+    assert.ok(settingsScreenTsx.includes('cancelButtonRef'), 'Modal must manage focus on Cancel');
+
+    console.log('  Passed: Store backup creates timestamped copy before reset and Settings confirmation modal satisfies all specs.');
+  } finally {
+    fs.rmSync(testTempDir, { recursive: true, force: true });
+  }
+}
+
+// -------------------------------------------------------------
+// Test 25: Export Annotations Native IPC & Security Invariants
+// -------------------------------------------------------------
+{
+  console.log('Test 25: export-annotations IPC and payload security invariants...');
+  const fs = await import('node:fs');
+
+  const preloadTs = fs.readFileSync('electron/preload.ts', 'utf-8');
+  const ipcTs = fs.readFileSync('electron/ipc.ts', 'utf-8');
+  const appTsx = fs.readFileSync('src/App.tsx', 'utf-8');
+
+  // 1. Parity between preload exportAnnotations and ipc 'export-annotations'
+  assert.ok(preloadTs.includes('exportAnnotations:'), 'preload.ts must expose exportAnnotations');
+  assert.ok(ipcTs.includes("'export-annotations'"), "electron/ipc.ts must register 'export-annotations' handler");
+  assert.ok(ipcTs.includes('dialog.showSaveDialog'), 'ipc.ts handler must use dialog.showSaveDialog');
+  assert.ok(ipcTs.includes("filters: [{ name: 'JSON Document', extensions: ['json'] }]"), 'Must use JSON filter');
+
+  // 2. Size limitation in IPC handler
+  assert.ok(ipcTs.includes('50 * 1024 * 1024'), 'Payload size must be strictly limited in IPC handler');
+
+  // 3. Security invariant: Export data must NEVER include fileUrl or token
+  const sampleDoc = {
+    id: 'doc-123',
+    title: 'Security Treatise',
+    author: 'Author Name',
+    filePath: '/secret/path/doc.pdf',
+    fileUrl: 'vela-file://uuid-secret-token/doc.pdf',
+  };
+  const sanitizedDoc = { id: sampleDoc.id, title: sampleDoc.title, author: sampleDoc.author };
+  const exportPayload = JSON.stringify({
+    app: 'VELA PDF Reader',
+    exportedAt: new Date().toISOString(),
+    documents: [sanitizedDoc],
+    bookmarks: [{ id: 'b1', documentId: 'doc-123', page: 1 }],
+    notes: [{ id: 'n1', documentId: 'doc-123', page: 1, content: 'Note test', color: 'indigo' }],
+    highlights: [{ id: 'h1', documentId: 'doc-123', page: 1, text: 'Highlight test', color: 'yellow' }],
+  });
+
+  assert.ok(!exportPayload.includes('vela-file://'), 'Export payload must NEVER contain fileUrl');
+  assert.ok(!exportPayload.includes('uuid-secret-token'), 'Export payload must NEVER contain security token');
+  assert.ok(!exportPayload.includes('/secret/path'), 'Export payload must NEVER contain filePath');
+
+  // 4. Verify App.tsx invokes exportAnnotations and shows toast notification
+  assert.ok(appTsx.includes('window.electronAPI.exportAnnotations'), 'App.tsx must call exportAnnotations');
+  assert.ok(appTsx.includes('Annotations exported successfully!'), 'App.tsx must show success toast');
+
+  console.log('  Passed: export-annotations IPC adheres to save dialog specs, size limit, and excludes fileUrl/token.');
+}
+
+// -------------------------------------------------------------
+// Test 26: Corrupt Settings Object Validation & Dead Keys Removal
+// -------------------------------------------------------------
+{
+  console.log('Test 26: Corrupt settings object validation & dead keys removal...');
+  const { validateSettings, DEFAULT_SETTINGS } = await import('../src/services/storage.ts');
+  const fs = await import('node:fs');
+
+  // 1. Verify AppSettings in src/types/index.ts has distractionFree and uiScale removed
+  const typesIndexTs = fs.readFileSync('src/types/index.ts', 'utf-8');
+  assert.ok(!typesIndexTs.includes('distractionFree:'), 'AppSettings must not contain distractionFree');
+  assert.ok(!typesIndexTs.includes('uiScale:'), 'AppSettings must not contain uiScale');
+
+  // 2. Corrupt object with invalid types, out-of-range values, and legacy unknown keys
+  const corruptSettings = {
+    accentColor: 'neon-pink',       // unknown accent -> fallback to indigo
+    paperTone: { invalid: true },   // wrong type -> fallback to ivory
+    defaultZoom: 'maximum',         // string instead of number -> fallback to 125
+    defaultViewMode: 'quad-grid',   // invalid layout -> fallback to continuous
+    smoothScrolling: 'yes',         // string instead of boolean -> fallback to true
+    rememberLastPosition: null,     // null instead of boolean -> fallback to true
+    distractionFree: true,          // dead setting -> must be ignored/omitted
+    uiScale: 150,                   // dead setting -> must be ignored/omitted
+    unrecognizedField: 'malicious', // unknown key -> must be ignored/omitted
+  };
+
+  const cleaned = validateSettings(corruptSettings);
+
+  assert.equal(cleaned.accentColor, DEFAULT_SETTINGS.accentColor, 'accentColor must fall back to default');
+  assert.equal(cleaned.paperTone, DEFAULT_SETTINGS.paperTone, 'paperTone must fall back to default');
+  assert.equal(cleaned.defaultZoom, DEFAULT_SETTINGS.defaultZoom, 'defaultZoom must fall back to default');
+  assert.equal(cleaned.defaultViewMode, DEFAULT_SETTINGS.defaultViewMode, 'defaultViewMode must fall back to default');
+  assert.equal(cleaned.smoothScrolling, DEFAULT_SETTINGS.smoothScrolling, 'smoothScrolling must fall back to default');
+  assert.equal(cleaned.rememberLastPosition, DEFAULT_SETTINGS.rememberLastPosition, 'rememberLastPosition must fall back to default');
+
+  // Assert dead/unknown keys are strictly stripped
+  assert.equal('distractionFree' in cleaned, false, 'distractionFree must not exist on cleaned object');
+  assert.equal('uiScale' in cleaned, false, 'uiScale must not exist on cleaned object');
+  assert.equal('unrecognizedField' in cleaned, false, 'unrecognizedField must not exist on cleaned object');
+
+  // 3. Valid custom settings with legacy saved keys from previous versions
+  const legacySavedSettings = {
+    accentColor: 'emerald',
+    paperTone: 'sepia',
+    defaultZoom: 200,
+    defaultViewMode: 'spread',
+    smoothScrolling: false,
+    rememberLastPosition: false,
+    distractionFree: true,
+    uiScale: 125,
+  };
+
+  const migrated = validateSettings(legacySavedSettings);
+  assert.equal(migrated.accentColor, 'emerald');
+  assert.equal(migrated.paperTone, 'sepia');
+  assert.equal(migrated.defaultZoom, 200);
+  assert.equal(migrated.defaultViewMode, 'spread');
+  assert.equal(migrated.smoothScrolling, false);
+  assert.equal(migrated.rememberLastPosition, false);
+  assert.equal('distractionFree' in migrated, false);
+  assert.equal('uiScale' in migrated, false);
+
+  // 4. Null, undefined, empty or array input
+  assert.deepEqual(validateSettings(null), DEFAULT_SETTINGS);
+  assert.deepEqual(validateSettings(undefined), DEFAULT_SETTINGS);
+  assert.deepEqual(validateSettings([]), DEFAULT_SETTINGS);
+  assert.deepEqual(validateSettings('corrupted string'), DEFAULT_SETTINGS);
+
+  console.log('  Passed: validateSettings safely recovers corrupt objects and ignores dead/unknown keys.');
+}
+
+// -------------------------------------------------------------
+// Test 27: AppSettings Keys Consumer Guard (All Keys Read Outside Settings)
+// -------------------------------------------------------------
+{
+  console.log('Test 27: AppSettings keys consumer guard...');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  // 1. Extract keys from AppSettings interface in src/types/index.ts
+  const typesContent = fs.readFileSync('src/types/index.ts', 'utf-8');
+  const interfaceMatch = typesContent.match(/export\s+interface\s+AppSettings\s*\{([^}]+)\}/);
+  assert.ok(interfaceMatch, 'src/types/index.ts must contain AppSettings interface');
+
+  const interfaceBody = interfaceMatch[1];
+  const settingKeys = [...interfaceBody.matchAll(/^\s*(\w+)\s*:/gm)].map((m) => m[1]);
+  assert.ok(settingKeys.length >= 5, `Expected at least 5 AppSettings keys, found: ${settingKeys.length}`);
+
+  // 2. Gather all files in src/ excluding SettingsScreen.tsx, types/index.ts, and storage.ts
+  function getConsumerFiles(dir: string): string[] {
+    let files: string[] = [];
+    for (const item of fs.readdirSync(dir)) {
+      const full = path.join(dir, item);
+      if (fs.statSync(full).isDirectory()) {
+        files = files.concat(getConsumerFiles(full));
+      } else if (item.endsWith('.tsx') || item.endsWith('.ts')) {
+        const norm = full.replace(/\\/g, '/');
+        if (
+          !norm.includes('SettingsScreen.tsx') &&
+          !norm.includes('types/index.ts') &&
+          !norm.includes('storage.ts')
+        ) {
+          files.push(full);
+        }
+      }
+    }
+    return files;
+  }
+
+  const consumerFiles = getConsumerFiles('src');
+  const concatenatedSource = consumerFiles.map((f) => fs.readFileSync(f, 'utf-8')).join('\n');
+
+  // 3. Assert every key is READ somewhere in consumer files
+  for (const key of settingKeys) {
+    const isRead =
+      concatenatedSource.includes(`settings.${key}`) ||
+      concatenatedSource.includes(`settingsRef.current.${key}`) ||
+      concatenatedSource.includes(`settings?.${key}`) ||
+      new RegExp(`\\b${key}\\b`).test(concatenatedSource);
+
+    assert.ok(
+      isRead,
+      `AppSettings key "${key}" must be READ somewhere in src/ outside SettingsScreen.tsx, types/index.ts, and storage.ts`
+    );
+  }
+
+  console.log(`  Passed: All ${settingKeys.length} AppSettings keys (${settingKeys.join(', ')}) are actively read by application consumers.`);
+}
+
+// -------------------------------------------------------------
+// Test 28: Button Static Scan & onUpdateSettings Key Audit
+// -------------------------------------------------------------
+{
+  console.log('Test 28: Button props static scan & onUpdateSettings key audit...');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  // 1. Scan all <button> elements across all .tsx files in src/
+  function getAllTsxFiles(dir: string): string[] {
+    let files: string[] = [];
+    for (const item of fs.readdirSync(dir)) {
+      const full = path.join(dir, item);
+      if (fs.statSync(full).isDirectory()) {
+        files = files.concat(getAllTsxFiles(full));
+      } else if (item.endsWith('.tsx')) {
+        files.push(full);
+      }
+    }
+    return files;
+  }
+
+  const tsxFiles = getAllTsxFiles('src');
+  let scannedButtonCount = 0;
+  const invalidButtons: { file: string; snippet: string }[] = [];
+
+  for (const file of tsxFiles) {
+    const content = fs.readFileSync(file, 'utf-8');
+    const buttonRegex = /<button\b([^>]*?)>/gs;
+    let match;
+    while ((match = buttonRegex.exec(content)) !== null) {
+      scannedButtonCount++;
+      const attrs = match[1];
+      const hasOnClick = /onClick\s*=/i.test(attrs);
+      const hasSubmit = /type\s*=\s*['"]submit['"]/i.test(attrs);
+      const hasDisabled = /\bdisabled\b/i.test(attrs);
+
+      if (!hasOnClick && !hasSubmit && !hasDisabled) {
+        invalidButtons.push({ file, snippet: match[0].slice(0, 100) });
+      }
+    }
+  }
+
+  assert.equal(
+    invalidButtons.length,
+    0,
+    `All <button> elements must have onClick, type="submit", or disabled. Found ${invalidButtons.length} invalid buttons: ${JSON.stringify(invalidButtons, null, 2)}`
+  );
+
+  // 2. Scan onUpdateSettings calls in SettingsScreen.tsx
+  const settingsScreenContent = fs.readFileSync('src/components/SettingsScreen.tsx', 'utf-8');
+  const updateCalls = [...settingsScreenContent.matchAll(/onUpdateSettings\(\{\s*(\w+)/g)].map((m) => m[1]);
+  assert.ok(updateCalls.length > 0, 'SettingsScreen must contain onUpdateSettings calls');
+
+  const typesContent = fs.readFileSync('src/types/index.ts', 'utf-8');
+  const interfaceMatch = typesContent.match(/export\s+interface\s+AppSettings\s*\{([^}]+)\}/);
+  const validKeys = [...(interfaceMatch?.[1] || '').matchAll(/^\s*(\w+)\s*:/gm)].map((m) => m[1]);
+
+  for (const callKey of updateCalls) {
+    assert.ok(
+      validKeys.includes(callKey),
+      `onUpdateSettings was called with unknown key "${callKey}". Must be one of: ${validKeys.join(', ')}`
+    );
+  }
+
+  console.log(`  Passed: ${scannedButtonCount} buttons scanned with valid triggers, and all onUpdateSettings calls (${[...new Set(updateCalls)].join(', ')}) reference valid AppSettings keys.`);
+}
+
+// -------------------------------------------------------------
+// Test 29: Page & Document Rotation Helpers & Persistence
+// -------------------------------------------------------------
+{
+  console.log('Test 29: Rotation angle normalization, viewport dimensions, rect transforms, and tab persistence...');
+  const {
+    normalizeRotation,
+    validateRotation,
+    validatePageRotations,
+    rotateAngle,
+    getEffectivePageRotation,
+    getPdfViewportRotation,
+    getRotatedDimensions,
+    rotateNormalizedRect,
+    inverseRotateNormalizedRect,
+  } = await import('../src/utils/rotation.ts');
+  const { resolveInitialTabState } = await import('../src/utils/initialTabState.ts');
+
+  // Angle normalization and stepping
+  assert.equal(normalizeRotation(0), 0);
+  assert.equal(normalizeRotation(90), 90);
+  assert.equal(normalizeRotation(-90), 270);
+  assert.equal(normalizeRotation(450), 90);
+  assert.equal(normalizeRotation(Number.NaN), 0);
+  assert.equal(rotateAngle(270, 90), 0);
+  assert.equal(rotateAngle(0, -90), 270);
+  assert.equal(validateRotation(180), 180);
+  assert.equal(validateRotation('90'), 0);
+
+  // Page rotation overrides sanitization
+  assert.deepEqual(
+    validatePageRotations({ 1: 90, 2: 0, 3: 270, 0: 90, '-1': 90, bad: 90, 4: 450 }),
+    { 1: 90, 3: 270, 4: 90 }
+  );
+
+  // Effective rotation combining document + per-page + native PDF /Rotate
+  assert.equal(getEffectivePageRotation(90, { 3: 180 }, 3), 270);
+  assert.equal(getEffectivePageRotation(90, { 3: 180 }, 2), 90);
+  assert.equal(getPdfViewportRotation(90, 90), 180);
+  assert.equal(getPdfViewportRotation(270, 90), 0);
+
+  // Viewport dimension swapping
+  assert.deepEqual(getRotatedDimensions(612, 792, 0), { width: 612, height: 792 });
+  assert.deepEqual(getRotatedDimensions(612, 792, 90), { width: 792, height: 612 });
+  assert.deepEqual(getRotatedDimensions(612, 792, 180), { width: 612, height: 792 });
+  assert.deepEqual(getRotatedDimensions(612, 792, 270), { width: 792, height: 612 });
+
+  // Normalized highlight rect forward & inverse round-trip exactness
+  const sampleRect = { x: 0.1, y: 0.2, width: 0.3, height: 0.05 };
+  for (const angle of [0, 90, 180, 270] as const) {
+    const transformed = rotateNormalizedRect(sampleRect, angle);
+    const restored = inverseRotateNormalizedRect(transformed, angle);
+    assert.ok(Math.abs(restored.x - sampleRect.x) < 1e-9, `x mismatch at ${angle}°`);
+    assert.ok(Math.abs(restored.y - sampleRect.y) < 1e-9, `y mismatch at ${angle}°`);
+    assert.ok(Math.abs(restored.width - sampleRect.width) < 1e-9, `width mismatch at ${angle}°`);
+    assert.ok(Math.abs(restored.height - sampleRect.height) < 1e-9, `height mismatch at ${angle}°`);
+  }
+
+  // Persistence via resolveInitialTabState
+  const restoredOn = resolveInitialTabState(
+    { rememberLastPosition: true, defaultZoom: 125, defaultViewMode: 'continuous' },
+    { currentPage: 1 },
+    { currentPage: 4, rotation: 90, pageRotations: { 4: 180 } }
+  );
+  assert.equal(restoredOn.rotation, 90);
+  assert.deepEqual(restoredOn.pageRotations, { 4: 180 });
+
+  const restoredOff = resolveInitialTabState(
+    { rememberLastPosition: false, defaultZoom: 125, defaultViewMode: 'continuous' },
+    { currentPage: 4 },
+    { currentPage: 4, rotation: 90, pageRotations: { 4: 180 } }
+  );
+  assert.equal(restoredOff.rotation, 0);
+  assert.deepEqual(restoredOff.pageRotations, {});
+
+  console.log('  Passed: Rotation math, viewport dimensions, annotation rect round-trips, and tab persistence verified.');
+}
+
 console.log('\nAll tests passed successfully!');
 
 

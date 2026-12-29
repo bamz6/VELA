@@ -12,9 +12,9 @@ export interface ElectronAPI {
   close: () => void;
   fullscreen: () => void;
   rendererReady: () => void;
-  notifyRendererReady?: () => void;
   storeRead: () => Promise<any | null>;
   storeWrite: (dataStr: string) => Promise<{ success: boolean; error?: string }>;
+  backupStore?: () => Promise<{ ok: boolean; path?: string; error?: string }>;
   printPdf: (token: string) => Promise<{ success: boolean; error?: string; fallback?: boolean }>;
   savePdfDialog: (defaultName: string, dataBase64: string) => Promise<{ success: boolean; filePath?: string; canceled?: boolean; error?: string }>;
   saveTextDialog: (
@@ -22,6 +22,10 @@ export interface ElectronAPI {
     content: string,
     filters?: { name: string; extensions: string[] }[]
   ) => Promise<{ success: boolean; filePath?: string; canceled?: boolean; error?: string }>;
+  exportAnnotations?: (
+    content: string,
+    defaultName?: string
+  ) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
   openFileDialog: () => Promise<OpenFileTokenResult | null>;
   openPath: (filePath: string) => Promise<{ filePath?: string; filename?: string; token?: string; url?: string; fileSize?: string; error?: string } | null>;
   getPathForFile: (file: File) => string;

@@ -31,7 +31,7 @@ import {
 } from './recentDocs';
 import { updateTrayAndDock } from './tray';
 import { writeToLog } from './logger';
-import { queueStoreWrite, readStore, doWrite } from './store';
+import { queueStoreWrite, readStore, doWrite, backupStoreFile } from './store';
 
 const fsPromises = fs.promises;
 
@@ -168,6 +168,18 @@ export function registerIpcHandlers(deps?: {
     } catch (err: any) {
       writeToLog('ERROR', 'store-write failed', err);
       return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  // Backup store before factory reset
+  ipcMain.handle('backup-store', async (event): Promise<{ ok: boolean; path?: string; error?: string }> => {
+    if (!isAuthorizedSender(event)) return { ok: false, error: 'UNAUTHORIZED' };
+    try {
+      const userDataPath = app.getPath('userData');
+      return await backupStoreFile(userDataPath, writeToLog);
+    } catch (err: any) {
+      writeToLog('ERROR', 'backup-store failed', err);
+      return { ok: false, error: err?.message || String(err) };
     }
   });
 
@@ -461,6 +473,45 @@ export function registerIpcHandlers(deps?: {
       } catch (err: any) {
         writeToLog('ERROR', 'dialog-save-text write failed', err);
         return { success: false, error: err?.message || String(err) };
+      }
+    }
+  );
+
+  // Native Save File Dialog for Annotations JSON Export
+  ipcMain.handle(
+    'export-annotations',
+    async (
+      event,
+      payload: { defaultName?: string; content: string }
+    ): Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }> => {
+      if (!isAuthorizedSender(event)) return { ok: false, error: 'UNAUTHORIZED' };
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (!win) return { ok: false, error: 'NO_WINDOW' };
+
+      const { defaultName, content } = payload || {};
+      if (typeof content !== 'string' || content.length > 50 * 1024 * 1024) {
+        return { ok: false, error: 'INVALID_DATA' };
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const filename = defaultName || `vela-reading-notes-${today}.json`;
+
+      const result = await dialog.showSaveDialog(win, {
+        title: 'Export Annotations',
+        defaultPath: filename,
+        filters: [{ name: 'JSON Document', extensions: ['json'] }],
+      });
+
+      if (result.canceled || !result.filePath) {
+        return { ok: false, canceled: true };
+      }
+
+      try {
+        await fsPromises.writeFile(result.filePath, content, 'utf-8');
+        return { ok: true, path: result.filePath };
+      } catch (err: any) {
+        writeToLog('ERROR', 'export-annotations write failed', err);
+        return { ok: false, error: err?.message || String(err) };
       }
     }
   );

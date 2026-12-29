@@ -88,7 +88,11 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(({
             {document.filename}
           </span>
           <span className="text-slate-500 text-[11px] font-mono">
-            Page {currentPage} of {document.totalPages}
+            {viewMode === 'spread'
+              ? (clampedCurrentPage % 2 === 1 ? clampedCurrentPage : Math.max(1, clampedCurrentPage - 1)) + 1 <= totalPages
+                ? `Pages ${clampedCurrentPage % 2 === 1 ? clampedCurrentPage : Math.max(1, clampedCurrentPage - 1)}–${(clampedCurrentPage % 2 === 1 ? clampedCurrentPage : Math.max(1, clampedCurrentPage - 1)) + 1} of ${totalPages}`
+                : `Page ${clampedCurrentPage % 2 === 1 ? clampedCurrentPage : Math.max(1, clampedCurrentPage - 1)} of ${totalPages}`
+              : `Page ${currentPage} of ${document.totalPages}`}
           </span>
         </div>
       </div>

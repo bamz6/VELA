@@ -1,5 +1,15 @@
 import { DocumentItem, TabItem, Bookmark, Note, Highlight, AppSettings } from '../types';
 import { DEFAULT_DOCUMENTS, DEFAULT_BOOKMARKS, DEFAULT_NOTES, DEFAULT_HIGHLIGHTS } from '../data/defaultDocuments';
+import { validatePaperTone } from '../utils/paperTheme';
+import { validateRotation, validatePageRotations } from '../utils/rotation';
+
+function sanitizeLoadedTab(raw: any): TabItem {
+  return {
+    ...raw,
+    rotation: validateRotation(raw?.rotation),
+    pageRotations: validatePageRotations(raw?.pageRotations),
+  };
+}
 
 const STORAGE_KEYS = {
   DOCUMENTS: 'vela_documents_v1',
@@ -13,16 +23,69 @@ const STORAGE_KEYS = {
   SETTINGS: 'vela_settings_v1',
 };
 
-const DEFAULT_SETTINGS: AppSettings = {
+export const DEFAULT_SETTINGS: AppSettings = {
   accentColor: 'indigo',
   paperTone: 'ivory',
   defaultZoom: 125,
   defaultViewMode: 'continuous',
   smoothScrolling: true,
   rememberLastPosition: true,
-  distractionFree: false,
-  uiScale: 100,
 };
+
+export function validateSettings(raw: any): AppSettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_SETTINGS };
+  }
+
+  // 1. accentColor: must be one of 5 canonical accents
+  const accentColor = (
+    typeof raw.accentColor === 'string' &&
+    ['indigo', 'violet', 'sky', 'emerald', 'amber'].includes(raw.accentColor)
+  )
+    ? raw.accentColor
+    : DEFAULT_SETTINGS.accentColor;
+
+  // 2. paperTone: must be one of 4 paper themes (validated with fallback to ivory)
+  const paperTone = validatePaperTone(raw.paperTone);
+
+  // 3. defaultZoom: must be finite number within reasonable zoom bounds (25% to 500%)
+  const defaultZoom = (
+    typeof raw.defaultZoom === 'number' &&
+    Number.isFinite(raw.defaultZoom) &&
+    raw.defaultZoom >= 25 &&
+    raw.defaultZoom <= 500
+  )
+    ? raw.defaultZoom
+    : DEFAULT_SETTINGS.defaultZoom;
+
+  // 4. defaultViewMode: must be one of 'continuous' | 'single' | 'spread'
+  const defaultViewMode = (
+    typeof raw.defaultViewMode === 'string' &&
+    ['continuous', 'single', 'spread'].includes(raw.defaultViewMode)
+  )
+    ? (raw.defaultViewMode as 'continuous' | 'single' | 'spread')
+    : DEFAULT_SETTINGS.defaultViewMode;
+
+  // 5. smoothScrolling: boolean
+  const smoothScrolling = typeof raw.smoothScrolling === 'boolean'
+    ? raw.smoothScrolling
+    : DEFAULT_SETTINGS.smoothScrolling;
+
+  // 6. rememberLastPosition: boolean
+  const rememberLastPosition = typeof raw.rememberLastPosition === 'boolean'
+    ? raw.rememberLastPosition
+    : DEFAULT_SETTINGS.rememberLastPosition;
+
+  // Return strictly validated object, safely ignoring any dead or unknown keys (e.g. distractionFree, uiScale)
+  return {
+    accentColor,
+    paperTone,
+    defaultZoom,
+    defaultViewMode,
+    smoothScrolling,
+    rememberLastPosition,
+  };
+}
 
 export interface VelaStoreData {
   documents: DocumentItem[];
@@ -133,7 +196,9 @@ export const StorageService = {
             }));
           }
           if (Array.isArray(fileData.tabs)) {
-            inMemoryData.tabs = fileData.tabs;
+            inMemoryData.tabs = fileData.tabs
+              .filter((t: any) => Boolean(t && typeof t === 'object' && typeof t.id === 'string' && typeof t.documentId === 'string'))
+              .map(sanitizeLoadedTab);
           }
           if (typeof fileData.activeTabId === 'string') {
             inMemoryData.activeTabId = fileData.activeTabId;
@@ -148,7 +213,7 @@ export const StorageService = {
             inMemoryData.highlights = fileData.highlights;
           }
           if (fileData.settings && typeof fileData.settings === 'object') {
-            inMemoryData.settings = { ...DEFAULT_SETTINGS, ...fileData.settings };
+            inMemoryData.settings = validateSettings(fileData.settings);
           }
           if (typeof fileData.currentView === 'string' && ['reader', 'home', 'library', 'settings'].includes(fileData.currentView)) {
             inMemoryData.currentView = fileData.currentView as any;
@@ -260,10 +325,12 @@ export const StorageService = {
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
-          const validated = parsed.filter(
-            (t): t is TabItem =>
-              Boolean(t && typeof t === 'object' && typeof t.id === 'string' && typeof t.documentId === 'string')
-          );
+          const validated = parsed
+            .filter(
+              (t): t is TabItem =>
+                Boolean(t && typeof t === 'object' && typeof t.id === 'string' && typeof t.documentId === 'string')
+            )
+            .map(sanitizeLoadedTab);
           if (validated.length > 0) return validated;
         }
       }
@@ -324,9 +391,7 @@ export const StorageService = {
       const stored = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          return { ...DEFAULT_SETTINGS, ...parsed };
-        }
+        return validateSettings(parsed);
       }
     } catch {}
     return DEFAULT_SETTINGS;
@@ -440,12 +505,13 @@ export const StorageService = {
   },
 
   saveSettings(settings: AppSettings): void {
-    inMemoryData.settings = settings;
+    const validated = validateSettings(settings);
+    inMemoryData.settings = validated;
     if (isElectron) {
       scheduleElectronSave();
     } else {
       try {
-        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(validated));
       } catch (e) {
         console.warn('Failed to save settings', e);
       }

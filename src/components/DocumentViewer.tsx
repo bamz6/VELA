@@ -1,8 +1,17 @@
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { TextLayer } from 'pdfjs-dist';
-import { DocumentItem, Highlight, PaperTone, SearchMatch } from '../types';
+import { DocumentItem, Highlight, PaperTone, RotationAngle, SearchMatch } from '../types';
 import { normalizeArabicAndLatin, normalizeWithMap } from '../utils/textNormalization';
+import { PAPER_THEMES, validatePaperTone, PaperThemeDefinition } from '../utils/paperTheme';
+import { getScrollBehavior } from '../utils/scrollBehavior';
+import {
+  getEffectivePageRotation,
+  getPdfViewportRotation,
+  getRotatedDimensions,
+  rotateNormalizedRect,
+  inverseRotateNormalizedRect,
+} from '../utils/rotation';
 import { FileText, Copy, Check, Lock, AlertCircle, FolderOpen, Loader2, Trash2 } from 'lucide-react';
 
 interface DocumentViewerProps {
@@ -37,6 +46,10 @@ interface DocumentViewerProps {
   onRemoveMissingFile?: () => void;
   initialScrollTop?: number;
   onScrollTopChange?: (top: number) => void;
+  smoothScrolling?: boolean;
+  onFitZoomChange?: (fitWidth: number, fitPage: number) => void;
+  rotation?: RotationAngle;
+  pageRotations?: Record<number, RotationAngle>;
 }
 
 export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
@@ -65,39 +78,53 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
   onLocateFile,
   onRemoveMissingFile,
   initialScrollTop = 0,
-  onScrollTopChange
+  onScrollTopChange,
+  smoothScrolling = true,
+  onFitZoomChange,
+  rotation = 0,
+  pageRotations = {}
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const smoothScrollingRef = useRef(smoothScrolling);
+  smoothScrollingRef.current = smoothScrolling;
   const isProgrammaticScrollRef = useRef(false);
   const scrollTimeoutRef = useRef<number | null>(null);
   const lastScrollReportedPageRef = useRef<number | null>(null);
+  const hasRestoredInitialScrollRef = useRef(false);
+  const prevPageRef = useRef(currentPage);
+  const prevViewModeRef = useRef(viewMode);
+
+  const viewerReady = Boolean(pdfDoc && !isLoading);
 
   // Virtualization scroll and container viewport tracking
   const [scrollTop, setScrollTop] = useState(initialScrollTop || 0);
   const [containerHeight, setContainerHeight] = useState(800);
+  const [containerWidth, setContainerWidth] = useState(800);
+
+  useEffect(() => {
+    hasRestoredInitialScrollRef.current = false;
+    prevPageRef.current = currentPage;
+    prevViewModeRef.current = viewMode;
+  }, [currentDocument.id]);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     setContainerHeight(el.clientHeight || 800);
+    setContainerWidth(el.clientWidth || 800);
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         if (entry.contentRect.height > 0) {
           setContainerHeight(entry.contentRect.height);
         }
+        if (entry.contentRect.width > 0) {
+          setContainerWidth(entry.contentRect.width);
+        }
       }
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-
-  // Restore scroll position on tab switch
-  useEffect(() => {
-    if (containerRef.current && initialScrollTop > 0) {
-      containerRef.current.scrollTop = initialScrollTop;
-      setScrollTop(initialScrollTop);
-    }
-  }, [initialScrollTop]);
+  }, [viewerReady]);
 
   // Password input state
   const [passwordInput, setPasswordInput] = useState('');
@@ -152,7 +179,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
         .getPage(1)
         .then((p) => {
           if (!active) return;
-          const vp = p.getViewport({ scale: 1 });
+          const vp = p.getViewport({ scale: 1, rotation: p.rotate });
           setBasePageSize({ width: vp.width, height: vp.height });
           p.cleanup();
         })
@@ -163,59 +190,55 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
     };
   }, [pdfDoc]);
 
-  // Paper styling
-  const paperStyles: Record<PaperTone, { bg: string; text: string; border: string; filter: string }> = {
-    ivory: {
-      bg: '#fcfbf7',
-      text: '#1c1917',
-      border: 'border-stone-200/40',
-      filter: 'none'
-    },
-    white: {
-      bg: '#ffffff',
-      text: '#0f172a',
-      border: 'border-slate-200/80',
-      filter: 'none'
-    },
-    sepia: {
-      bg: '#f7f1e5',
-      text: '#3b2f2f',
-      border: 'border-amber-900/10',
-      filter: 'none'
-    },
-    dark: {
-      bg: '#141822',
-      text: '#e2e8f0',
-      border: 'border-white/10',
-      filter: 'invert(0.88) hue-rotate(180deg) brightness(0.95) contrast(0.92)'
-    }
-  };
+  // Paper styling validated to canonical 4 palettes
+  const validatedTone = validatePaperTone(paperTone);
+  const currentPaperTheme = PAPER_THEMES[validatedTone];
 
-  const currentPaperTheme = paperStyles[paperTone];
-
-  // Colors for highlights
-  const getHighlightColor = (c: 'yellow' | 'indigo' | 'emerald' | 'rose') => {
-    switch (c) {
-      case 'yellow':
-        return 'rgba(250, 204, 21, 0.4)';
-      case 'indigo':
-        return 'rgba(129, 140, 248, 0.4)';
-      case 'emerald':
-        return 'rgba(52, 211, 153, 0.4)';
-      case 'rose':
-        return 'rgba(251, 113, 133, 0.4)';
-    }
-  };
+  // Colors for highlights tuned for paper reading tone contrast
+  const getHighlightColor = useCallback(
+    (c: 'yellow' | 'indigo' | 'emerald' | 'rose') => {
+      if (validatedTone === 'dark') {
+        switch (c) {
+          case 'yellow':
+            return 'rgba(253, 224, 71, 0.45)';
+          case 'indigo':
+            return 'rgba(165, 180, 252, 0.45)';
+          case 'emerald':
+            return 'rgba(110, 231, 183, 0.45)';
+          case 'rose':
+            return 'rgba(253, 164, 175, 0.45)';
+        }
+      }
+      switch (c) {
+        case 'yellow':
+          return 'rgba(250, 204, 21, 0.4)';
+        case 'indigo':
+          return 'rgba(129, 140, 248, 0.4)';
+        case 'emerald':
+          return 'rgba(52, 211, 153, 0.4)';
+        case 'rose':
+          return 'rgba(251, 113, 133, 0.4)';
+      }
+    },
+    [validatedTone]
+  );
 
   // Total pages and layout measurements
   const totalPages = pdfDoc ? pdfDoc.numPages : currentDocument.totalPages;
   const PAGE_MARGIN = 32; // 16px top + 16px bottom from my-4
 
+  const getPageUserRotation = useCallback(
+    (pageNum: number): RotationAngle =>
+      getEffectivePageRotation(rotation, pageRotations, pageNum),
+    [rotation, pageRotations]
+  );
+
   const getPageHeight = useCallback((pageNum: number): number => {
-    const dims = customPageSizes[pageNum] || basePageSize;
+    const rawDims = customPageSizes[pageNum] || basePageSize;
+    const dims = getRotatedDimensions(rawDims.width, rawDims.height, getPageUserRotation(pageNum));
     const h = Math.floor((dims.height * zoom) / 100);
     return h + PAGE_MARGIN;
-  }, [customPageSizes, basePageSize, zoom]);
+  }, [customPageSizes, basePageSize, zoom, getPageUserRotation]);
 
   // Cumulative offsets for exact virtualization and scroll position calculation
   const cumulativeOffsets = useMemo(() => {
@@ -276,9 +299,79 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
     };
   }, [viewMode, totalPages, containerHeight, scrollTop, cumulativeOffsets, getPageHeight]);
 
+  // Initial scroll and page restoration once viewer mounts and is ready
+  useEffect(() => {
+    if (!viewerReady || !containerRef.current || totalPages <= 0) return;
+    if (hasRestoredInitialScrollRef.current) return;
+
+    hasRestoredInitialScrollRef.current = true;
+    prevPageRef.current = currentPage;
+    prevViewModeRef.current = viewMode;
+
+    if (initialScrollTop > 0) {
+      isProgrammaticScrollRef.current = true;
+      containerRef.current.scrollTop = initialScrollTop;
+      setScrollTop(initialScrollTop);
+      if (scrollTimeoutRef.current) window.clearTimeout(scrollTimeoutRef.current);
+      scrollTimeoutRef.current = window.setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+      }, 150);
+    } else if (currentPage > 1) {
+      const targetTop = cumulativeOffsets[Math.max(0, currentPage - 1)];
+      isProgrammaticScrollRef.current = true;
+      containerRef.current.scrollTop = targetTop;
+      setScrollTop(targetTop);
+      if (scrollTimeoutRef.current) window.clearTimeout(scrollTimeoutRef.current);
+      scrollTimeoutRef.current = window.setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+      }, 150);
+    }
+  }, [viewerReady, totalPages, cumulativeOffsets, currentPage, initialScrollTop, viewMode]);
+
+  // Measure container and page sizes to compute actual Fit-to-Width and Fit-to-Page zooms
+  useEffect(() => {
+    if (!onFitZoomChange || !containerRef.current) return;
+    const container = containerRef.current;
+    const paddingX = isDistractionFree ? 16 : 32;
+    const availableW = Math.max(200, container.clientWidth - paddingX - 16);
+    const availableH = Math.max(200, container.clientHeight - 48);
+    const rawDims = customPageSizes[currentPage] || basePageSize;
+    const dims = getRotatedDimensions(rawDims.width, rawDims.height, getPageUserRotation(currentPage));
+    if (!dims.width || !dims.height) return;
+
+    let calculatedFitWidth = Math.round((availableW / dims.width) * 100);
+    if (viewMode === 'spread') {
+      calculatedFitWidth = Math.round(((availableW - 24) / (2 * dims.width)) * 100);
+    }
+    const calculatedFitPage = Math.round((availableH / dims.height) * 100);
+
+    const clampedFitWidth = Math.min(300, Math.max(50, calculatedFitWidth));
+    const clampedFitPage = Math.min(300, Math.max(50, calculatedFitPage));
+
+    onFitZoomChange(clampedFitWidth, clampedFitPage);
+  }, [
+    onFitZoomChange,
+    currentPage,
+    customPageSizes,
+    basePageSize,
+    viewMode,
+    isDistractionFree,
+    containerHeight,
+    containerWidth,
+    viewerReady,
+    getPageUserRotation
+  ]);
+
   // Scroll to active page when changed from outside (e.g. keyboard, thumbnails, toolbar)
   useEffect(() => {
-    if (isProgrammaticScrollRef.current) return;
+    const pageChanged = prevPageRef.current !== currentPage;
+    const viewModeChanged = prevViewModeRef.current !== viewMode;
+    prevPageRef.current = currentPage;
+    prevViewModeRef.current = viewMode;
+
+    if (!hasRestoredInitialScrollRef.current) return;
+    if (!pageChanged && !viewModeChanged) return;
+
     if (lastScrollReportedPageRef.current === currentPage) {
       lastScrollReportedPageRef.current = null;
       return;
@@ -288,11 +381,12 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
     if (viewMode === 'continuous' && containerRef.current && totalPages > 0) {
       const targetTop = cumulativeOffsets[Math.max(0, currentPage - 1)];
       isProgrammaticScrollRef.current = true;
-      containerRef.current.scrollTo({ top: targetTop, behavior: 'smooth' });
+      const behavior = getScrollBehavior({ smoothScrolling: smoothScrollingRef.current });
+      containerRef.current.scrollTo({ top: targetTop, behavior });
       if (scrollTimeoutRef.current) window.clearTimeout(scrollTimeoutRef.current);
       scrollTimeoutRef.current = window.setTimeout(() => {
         isProgrammaticScrollRef.current = false;
-      }, 500);
+      }, behavior === 'smooth' ? 500 : 50);
     }
   }, [currentPage, viewMode, cumulativeOffsets, totalPages]);
 
@@ -305,7 +399,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
     setScrollTop(containerTop);
     onScrollTopChange?.(containerTop);
 
-    if (isProgrammaticScrollRef.current || viewMode !== 'continuous' || totalPages <= 0) return;
+    if (!hasRestoredInitialScrollRef.current || isProgrammaticScrollRef.current || viewMode !== 'continuous' || totalPages <= 0) return;
 
     window.requestAnimationFrame(() => {
       const targetY = containerTop + 40;
@@ -361,13 +455,19 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
 
       if (clientRects.length === 0) return;
 
-      // Calculate normalized rects (0..1 relative to page dimensions)
-      const rects = clientRects.map((r) => ({
-        x: Math.max(0, (r.left - pageRect.left) / pageRect.width),
-        y: Math.max(0, (r.top - pageRect.top) / pageRect.height),
-        width: Math.min(1, r.width / pageRect.width),
-        height: Math.min(1, r.height / pageRect.height)
-      }));
+      // Calculate normalized rects (0..1 relative to canonical 0° page dimensions)
+      const pageUserRot = getPageUserRotation(pageNum);
+      const rects = clientRects.map((r) =>
+        inverseRotateNormalizedRect(
+          {
+            x: Math.max(0, (r.left - pageRect.left) / pageRect.width),
+            y: Math.max(0, (r.top - pageRect.top) / pageRect.height),
+            width: Math.min(1, r.width / pageRect.width),
+            height: Math.min(1, r.height / pageRect.height)
+          },
+          pageUserRot
+        )
+      );
 
       // If highlighter tool is currently toggled active on toolbar: apply immediately!
       if (isHighlighterActive) {
@@ -389,7 +489,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
     } catch {
       setSelectionPopover(null);
     }
-  }, [isHighlighterActive, activeHighlightColor, onAddHighlight]);
+  }, [isHighlighterActive, activeHighlightColor, onAddHighlight, getPageUserRotation]);
 
   const handleApplyHighlight = (color: 'yellow' | 'indigo' | 'emerald' | 'rose') => {
     if (selectionPopover) {
@@ -402,6 +502,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
   const handleCopy = () => {
     if (selectionPopover) {
       navigator.clipboard.writeText(selectionPopover.text);
+      window.getSelection()?.removeAllRanges();
       setCopied(true);
       setTimeout(() => {
         setCopied(false);
@@ -413,6 +514,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
   const handleCreateNote = () => {
     if (selectionPopover) {
       onAddNoteFromSelection(selectionPopover.page, selectionPopover.text);
+      window.getSelection()?.removeAllRanges();
       setSelectionPopover(null);
     }
   };
@@ -422,9 +524,9 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
       return [currentPage];
     }
     if (viewMode === 'spread') {
-      const left = currentPage % 2 === 0 ? currentPage : Math.max(1, currentPage - 1);
-      const right = Math.min(totalPages, left + 1);
-      return right !== left ? [left, right] : [left];
+      const left = currentPage % 2 === 1 ? currentPage : Math.max(1, currentPage - 1);
+      const right = left + 1;
+      return right <= totalPages ? [left, right] : [left];
     }
     // Continuous mode: virtualized slice within viewport +/- 1.5 screens
     const count = endIndex - startIndex + 1;
@@ -595,7 +697,9 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
         )}
 
         {pagesToRender.map((pageNum) => {
-          const dims = customPageSizes[pageNum] || basePageSize;
+          const pageUserRot = getPageUserRotation(pageNum);
+          const rawDims = customPageSizes[pageNum] || basePageSize;
+          const dims = getRotatedDimensions(rawDims.width, rawDims.height, pageUserRot);
           const displayWidth = Math.floor((dims.width * zoom) / 100);
           const displayHeight = Math.floor((dims.height * zoom) / 100);
 
@@ -605,6 +709,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
               pdfDoc={pdfDoc}
               pageNumber={pageNum}
               zoom={renderZoom}
+              pageRotation={pageUserRot}
               displayWidth={displayWidth}
               displayHeight={displayHeight}
               paperTheme={currentPaperTheme}
@@ -617,6 +722,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
               searchQuery={searchQuery}
               currentSearchMatch={currentSearchMatch}
               currentMatchOccurrence={currentMatchOccurrence}
+              smoothScrolling={smoothScrolling}
             />
           );
         })}
@@ -632,6 +738,13 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = React.memo(({
       {/* Floating Text Selection Popover */}
       {selectionPopover && (
         <div
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onMouseUp={(e) => {
+            e.stopPropagation();
+          }}
           style={{
             position: 'fixed',
             left: `${selectionPopover.x}px`,
@@ -688,9 +801,10 @@ interface SinglePDFPageProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy;
   pageNumber: number;
   zoom: number;
+  pageRotation: RotationAngle;
   displayWidth: number;
   displayHeight: number;
-  paperTheme: { bg: string; text: string; border: string; filter: string };
+  paperTheme: PaperThemeDefinition;
   paperTone: PaperTone;
   highlights: Highlight[];
   getHighlightColor: (c: 'yellow' | 'indigo' | 'emerald' | 'rose') => string;
@@ -700,12 +814,14 @@ interface SinglePDFPageProps {
   searchQuery?: string;
   currentSearchMatch?: SearchMatch | null;
   currentMatchOccurrence?: number;
+  smoothScrolling?: boolean;
 }
 
 const SinglePDFPage: React.FC<SinglePDFPageProps> = React.memo(({
   pdfDoc,
   pageNumber,
   zoom,
+  pageRotation,
   displayWidth,
   displayHeight,
   paperTheme,
@@ -717,13 +833,17 @@ const SinglePDFPage: React.FC<SinglePDFPageProps> = React.memo(({
   viewMode,
   searchQuery = '',
   currentSearchMatch = null,
-  currentMatchOccurrence = 0
+  currentMatchOccurrence = 0,
+  smoothScrolling = true
 }) => {
   const pageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   const renderTaskRef = useRef<any>(null);
   const isRenderedRef = useRef(false);
+  const [isRendered, setIsRendered] = useState(false);
+  const smoothScrollingRef = useRef(smoothScrolling);
+  smoothScrollingRef.current = smoothScrolling;
 
   // Keep latest search props in refs so render effect does not recreate on query/match changes
   const searchQueryRef = useRef(searchQuery);
@@ -790,17 +910,21 @@ const SinglePDFPage: React.FC<SinglePDFPageProps> = React.memo(({
         const isCurrent = isCurrentMatchPage && pageMatchIdx === matchOccurrence;
         pageMatchIdx++;
 
+        const isDark = paperTone === 'dark';
         const mark = document.createElement('mark');
         mark.className = `vela-search-highlight ${
           isCurrent
             ? 'bg-amber-500 text-black font-semibold ring-2 ring-amber-400'
+            : isDark
+            ? 'bg-amber-400/50 text-white font-medium'
             : 'bg-amber-400/40 text-inherit'
         } rounded-xs px-0.5 pointer-events-auto transition-all`;
         mark.textContent = text.slice(range.origStart, range.origEnd);
         fragment.appendChild(mark);
 
         if (isCurrent) {
-          mark.scrollIntoView({ block: 'center' });
+          const behavior = getScrollBehavior({ smoothScrolling: smoothScrollingRef.current });
+          mark.scrollIntoView({ block: 'center', behavior });
         }
 
         lastIndex = range.origEnd;
@@ -849,8 +973,8 @@ const SinglePDFPage: React.FC<SinglePDFPageProps> = React.memo(({
           return;
         }
 
-        // Inform parent of actual page unscaled dimensions without interrupting current render
-        const baseVp = page.getViewport({ scale: 1 });
+        // Inform parent of canonical unrotated page dimensions without interrupting current render
+        const baseVp = page.getViewport({ scale: 1, rotation: page.rotate });
         window.requestAnimationFrame(() => {
           onMeasuredSize(pageNumber, baseVp.width, baseVp.height);
         });
@@ -861,15 +985,16 @@ const SinglePDFPage: React.FC<SinglePDFPageProps> = React.memo(({
           return;
         }
 
+        const pdfRotation = getPdfViewportRotation(page.rotate, pageRotation);
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         let scale = (zoom / 100) * dpr;
-        let viewport = page.getViewport({ scale });
+        let viewport = page.getViewport({ scale, rotation: pdfRotation });
 
         // Cap at 8 megapixels for RAM safety
         const megapixels = (viewport.width * viewport.height) / 1_000_000;
         if (megapixels > 8) {
           scale *= Math.sqrt(8 / megapixels);
-          viewport = page.getViewport({ scale });
+          viewport = page.getViewport({ scale, rotation: pdfRotation });
         }
 
         canvas.width = Math.floor(viewport.width);
@@ -912,7 +1037,10 @@ const SinglePDFPage: React.FC<SinglePDFPageProps> = React.memo(({
             return;
           }
 
-          const textViewport = page.getViewport({ scale: zoom / 100 });
+          const textViewport = page.getViewport({ scale: zoom / 100, rotation: pdfRotation });
+          textLayerContainer.style.setProperty('--total-scale-factor', `${textViewport.scale}`);
+          textLayerContainer.style.setProperty('--scale-round-x', '1px');
+          textLayerContainer.style.setProperty('--scale-round-y', '1px');
           const textLayer = new TextLayer({
             textContentSource: textContent,
             container: textLayerContainer,
@@ -924,6 +1052,7 @@ const SinglePDFPage: React.FC<SinglePDFPageProps> = React.memo(({
         }
 
         isRenderedRef.current = true;
+        setIsRendered(true);
         page.cleanup();
       } catch (err: any) {
         if (err?.name !== 'RenderingCancelledException') {
@@ -944,10 +1073,12 @@ const SinglePDFPage: React.FC<SinglePDFPageProps> = React.memo(({
       }
       if (textLayerRef.current) {
         textLayerRef.current.replaceChildren();
+        textLayerRef.current.removeAttribute('data-main-rotation');
       }
       isRenderedRef.current = false;
+      setIsRendered(false);
     };
-  }, [pdfDoc, pageNumber, zoom, displayWidth, displayHeight, paperTheme.filter, onMeasuredSize, applySearchHighlights]);
+  }, [pdfDoc, pageNumber, zoom, pageRotation, displayWidth, displayHeight, paperTheme.filter, onMeasuredSize, applySearchHighlights]);
 
   return (
     <div
@@ -957,10 +1088,21 @@ const SinglePDFPage: React.FC<SinglePDFPageProps> = React.memo(({
         width: `${displayWidth}px`,
         height: `${displayHeight}px`,
         minHeight: `${displayHeight}px`,
-        backgroundColor: paperTheme.bg
+        backgroundColor: paperTheme.bg,
+        color: paperTheme.text
       }}
       className={`relative shadow-2xl rounded-sm my-4 transition-shadow border ${paperTheme.border} select-text overflow-hidden`}
     >
+      {/* Page Loading Placeholder (honoring paper reading tone) */}
+      {!isRendered && (
+        <div
+          className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none z-0"
+          style={{ backgroundColor: paperTheme.bg, color: paperTheme.text }}
+        >
+          <span className="text-xs font-mono opacity-40">Page {pageNumber}</span>
+        </div>
+      )}
+
       {/* Canvas Layer */}
       <canvas ref={canvasRef} className="block absolute inset-0 z-0" />
 
@@ -968,10 +1110,11 @@ const SinglePDFPage: React.FC<SinglePDFPageProps> = React.memo(({
       <div
         ref={textLayerRef}
         style={{
-          width: `${displayWidth}px`,
-          height: `${displayHeight}px`,
           position: 'absolute',
-          inset: 0
+          inset: 0,
+          ['--total-scale-factor' as any]: `${zoom / 100}`,
+          ['--scale-round-x' as any]: '1px',
+          ['--scale-round-y' as any]: '1px'
         }}
         className="textLayer z-10"
       />
@@ -980,21 +1123,24 @@ const SinglePDFPage: React.FC<SinglePDFPageProps> = React.memo(({
       <div className="absolute inset-0 pointer-events-none z-[5]">
         {highlights.map((hl) => (
           <React.Fragment key={hl.id}>
-            {hl.rects?.map((r, i) => (
-              <div
-                key={i}
-                style={{
-                  position: 'absolute',
-                  left: `${r.x * 100}%`,
-                  top: `${r.y * 100}%`,
-                  width: `${r.width * 100}%`,
-                  height: `${r.height * 100}%`,
-                  backgroundColor: getHighlightColor(hl.color),
-                  mixBlendMode: 'multiply',
-                  borderRadius: '1px'
-                }}
-              />
-            ))}
+            {hl.rects?.map((r, i) => {
+              const rotated = rotateNormalizedRect(r, pageRotation);
+              return (
+                <div
+                  key={i}
+                  style={{
+                    position: 'absolute',
+                    left: `${rotated.x * 100}%`,
+                    top: `${rotated.y * 100}%`,
+                    width: `${rotated.width * 100}%`,
+                    height: `${rotated.height * 100}%`,
+                    backgroundColor: getHighlightColor(hl.color),
+                    mixBlendMode: paperTone === 'dark' ? 'screen' : 'multiply',
+                    borderRadius: '1px'
+                  }}
+                />
+              );
+            })}
           </React.Fragment>
         ))}
       </div>

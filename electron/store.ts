@@ -132,3 +132,32 @@ export async function readStore(
 
   return null;
 }
+
+/**
+ * Creates a timestamped backup copy of vela-data.json as vela-data.backup-<timestamp>.json in userData.
+ */
+export async function backupStoreFile(
+  userDataDir: string,
+  logFn?: (level: string, message: string, error?: any) => void
+): Promise<{ ok: boolean; path?: string; error?: string }> {
+  const filePath = path.join(userDataDir, 'vela-data.json');
+  const timestamp = Date.now();
+  const backupPath = path.join(userDataDir, `vela-data.backup-${timestamp}.json`);
+
+  try {
+    const stat = await fsPromises.stat(filePath);
+    if (!stat.isFile()) {
+      return { ok: true };
+    }
+    await fsPromises.copyFile(filePath, backupPath);
+    return { ok: true, path: backupPath };
+  } catch (err: any) {
+    if (err?.code === 'ENOENT') {
+      return { ok: true };
+    }
+    if (logFn) {
+      logFn('ERROR', 'backupStoreFile failed', err);
+    }
+    return { ok: false, error: err?.message || String(err) };
+  }
+}

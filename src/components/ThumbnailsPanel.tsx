@@ -1,12 +1,19 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { DocumentItem } from '../types';
+import { DocumentItem, PaperTone, RotationAngle } from '../types';
+import { PAPER_THEMES, validatePaperTone, PaperThemeDefinition } from '../utils/paperTheme';
+import { getScrollBehavior } from '../utils/scrollBehavior';
+import { getEffectivePageRotation, getPdfViewportRotation } from '../utils/rotation';
 
 interface ThumbnailsPanelProps {
   document: DocumentItem;
   currentPage: number;
   onSelectPage: (page: number) => void;
   pdfDoc?: PDFDocumentProxy | null;
+  paperTone?: PaperTone;
+  smoothScrolling?: boolean;
+  rotation?: RotationAngle;
+  pageRotations?: Record<number, RotationAngle>;
 }
 
 export const THUMBNAIL_CARD_HEIGHT = 148; // 128px card + 20px page number
@@ -109,9 +116,17 @@ export const ThumbnailsPanel: React.FC<ThumbnailsPanelProps> = React.memo(({
   document,
   currentPage,
   onSelectPage,
-  pdfDoc
+  pdfDoc,
+  paperTone,
+  smoothScrolling,
+  rotation = 0,
+  pageRotations = {}
 }) => {
+  const validatedTone = validatePaperTone(paperTone);
+  const paperTheme = PAPER_THEMES[validatedTone];
   const containerRef = useRef<HTMLDivElement>(null);
+  const smoothScrollingRef = useRef(smoothScrolling);
+  smoothScrollingRef.current = smoothScrolling;
   const [scrollTop, setScrollTop] = useState(0);
   const [containerHeight, setContainerHeight] = useState(600);
 
@@ -147,9 +162,10 @@ export const ThumbnailsPanel: React.FC<ThumbnailsPanelProps> = React.memo(({
     const isVisible = targetTop >= container.scrollTop && targetTop + ITEM_HEIGHT <= container.scrollTop + container.clientHeight;
 
     if (!isVisible) {
+      const behavior = getScrollBehavior({ smoothScrolling: smoothScrollingRef.current });
       container.scrollTo({
         top: Math.max(0, targetTop - container.clientHeight / 2 + ITEM_HEIGHT / 2),
-        behavior: 'smooth'
+        behavior
       });
     }
   }, [currentPage]);
@@ -203,13 +219,22 @@ export const ThumbnailsPanel: React.FC<ThumbnailsPanelProps> = React.memo(({
               >
                 {/* Miniature Page Card */}
                 <div
-                  className={`w-24 h-32 rounded transition-all duration-150 overflow-hidden relative flex items-center justify-center ${
+                  className={`w-24 h-32 rounded transition-all duration-150 overflow-hidden relative flex items-center justify-center border ${paperTheme.border} ${
                     isActive
-                      ? 'ring-2 ring-accent-500 shadow-lg shadow-accent-500/25 bg-[#fdfbf7]'
-                      : 'bg-[#f4f0ea]/90 hover:bg-[#faf7f2] opacity-80 group-hover:opacity-100 shadow-sm'
+                      ? 'ring-2 ring-accent-500 shadow-lg shadow-accent-500/25'
+                      : 'opacity-80 group-hover:opacity-100 shadow-sm'
                   }`}
+                  style={{
+                    backgroundColor: paperTheme.bg,
+                    color: paperTheme.text
+                  }}
                 >
-                  <ThumbnailCanvas pdfDoc={pdfDoc} pageNumber={pageNum} />
+                  <ThumbnailCanvas
+                    pdfDoc={pdfDoc}
+                    pageNumber={pageNum}
+                    paperTheme={paperTheme}
+                    pageRotation={getEffectivePageRotation(rotation, pageRotations, pageNum)}
+                  />
                 </div>
 
                 <span
@@ -234,12 +259,14 @@ export const ThumbnailsPanel: React.FC<ThumbnailsPanelProps> = React.memo(({
 interface ThumbnailCanvasProps {
   pdfDoc?: PDFDocumentProxy | null;
   pageNumber: number;
+  paperTheme: PaperThemeDefinition;
+  pageRotation: RotationAngle;
 }
 
-const ThumbnailCanvas: React.FC<ThumbnailCanvasProps> = React.memo(({ pdfDoc, pageNumber }) => {
+const ThumbnailCanvas: React.FC<ThumbnailCanvasProps> = React.memo(({ pdfDoc, pageNumber, paperTheme, pageRotation }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cacheKey = pdfDoc
-    ? `${(pdfDoc as any)._fingerprint || pdfDoc.numPages}-${pageNumber}`
+    ? `${(pdfDoc as any)._fingerprint || pdfDoc.numPages}-${pageNumber}-r${pageRotation}`
     : '';
 
   const [imageSrc, setImageSrc] = useState<string | null>(() => {
@@ -275,9 +302,10 @@ const ThumbnailCanvas: React.FC<ThumbnailCanvasProps> = React.memo(({ pdfDoc, pa
           return;
         }
 
-        const baseVp = page.getViewport({ scale: 1 });
-        const scale = 96 / baseVp.width; // 96px thumbnail width
-        const vp = page.getViewport({ scale });
+        const pdfRotation = getPdfViewportRotation(page.rotate, pageRotation);
+        const baseVp = page.getViewport({ scale: 1, rotation: pdfRotation });
+        const scale = Math.min(96 / baseVp.width, 128 / baseVp.height);
+        const vp = page.getViewport({ scale, rotation: pdfRotation });
 
         canvas.width = Math.floor(vp.width);
         canvas.height = Math.floor(vp.height);
@@ -317,7 +345,7 @@ const ThumbnailCanvas: React.FC<ThumbnailCanvasProps> = React.memo(({ pdfDoc, pa
         } catch {}
       }
     };
-  }, [pdfDoc, pageNumber, cacheKey]);
+  }, [pdfDoc, pageNumber, cacheKey, pageRotation]);
 
   return (
     <>
@@ -325,15 +353,20 @@ const ThumbnailCanvas: React.FC<ThumbnailCanvasProps> = React.memo(({ pdfDoc, pa
         <img
           src={imageSrc}
           alt={`Page ${pageNumber}`}
-          className="w-full h-full object-cover transition-opacity duration-150"
+          style={{ filter: paperTheme.filter }}
+          className={`w-full h-full ${pageRotation === 90 || pageRotation === 270 ? 'object-contain' : 'object-cover'} transition-opacity duration-150`}
         />
       ) : (
         <>
           <canvas
             ref={canvasRef}
-            className="w-full h-full object-cover opacity-0"
+            style={{ filter: paperTheme.filter }}
+            className={`w-full h-full ${pageRotation === 90 || pageRotation === 270 ? 'object-contain' : 'object-cover'} opacity-0`}
           />
-          <div className="absolute inset-0 flex items-center justify-center text-[10px] text-slate-400 font-mono">
+          <div
+            className="absolute inset-0 flex items-center justify-center text-[10px] font-mono"
+            style={{ color: paperTheme.text }}
+          >
             {pageNumber}
           </div>
         </>

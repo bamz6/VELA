@@ -12,9 +12,10 @@ import {
 } from './types';
 import { StorageService } from './services/storage';
 import { PDFManager } from './services/pdfManager';
-import { PDFService } from './services/pdfService';
-import { exportCurrentPageWithNotes } from './utils/pdfExport';
+import { exportCurrentPageWithNotes, exportDocumentToPdf } from './utils/pdfExport';
 import { exportAllNotesMarkdown } from './utils/markdownExport';
+import { resolveInitialTabState } from './utils/initialTabState';
+import { rotateAngle, getEffectivePageRotation } from './utils/rotation';
 
 import { TitleBar } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
@@ -23,6 +24,7 @@ import { ThumbnailsPanel } from './components/ThumbnailsPanel';
 import { DocumentViewer } from './components/DocumentViewer';
 import { StatusBar } from './components/StatusBar';
 import { SearchModal } from './components/SearchModal';
+import { ExportToPdfModal } from './components/ExportToPdfModal';
 import { VelaLogo } from './components/VelaLogo';
 import { UploadCloud } from 'lucide-react';
 
@@ -74,19 +76,40 @@ export default function App() {
     let isMounted = true;
     StorageService.init().then(() => {
       if (!isMounted) return;
-      setDocuments(StorageService.getDocuments());
-      const loadedTabs = StorageService.getTabs();
+      const loadedSettings = StorageService.getSettings();
+      setSettings(loadedSettings);
+      const loadedDocs = StorageService.getDocuments();
+      setDocuments(loadedDocs);
+      let loadedTabs = StorageService.getTabs();
+      let loadedScroll = StorageService.getScrollPositions();
+
+      if (loadedSettings.rememberLastPosition === false) {
+        const docMap = new Map(loadedDocs.map((d) => [d.id, d]));
+        loadedTabs = loadedTabs.map((t) => {
+          const doc = docMap.get(t.documentId);
+          const resolved = resolveInitialTabState(loadedSettings, doc, t);
+          return {
+            ...t,
+            currentPage: resolved.currentPage,
+            zoom: resolved.zoom,
+            viewMode: resolved.viewMode,
+            scrollTop: resolved.scrollTop,
+            rotation: resolved.rotation,
+            pageRotations: resolved.pageRotations,
+          };
+        });
+        loadedScroll = {};
+      }
+
       setTabs(loadedTabs);
       const loadedActiveTabId = StorageService.getActiveTabId();
       setActiveTabId(loadedActiveTabId);
-      const loadedScroll = StorageService.getScrollPositions();
       tabScrollPositionsRef.current = loadedScroll;
       const loadedView = StorageService.getCurrentView();
       setCurrentView(loadedView);
       setBookmarks(StorageService.getBookmarks());
       setNotes(StorageService.getNotes());
       setHighlights(StorageService.getHighlights());
-      setSettings(StorageService.getSettings());
       setIsStorageReady(true);
     });
     return () => {
@@ -135,6 +158,10 @@ export default function App() {
 
   // Scroll positions by tabId
   const tabScrollPositionsRef = useRef<Record<string, number>>({});
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const manuallyChangedZoomTabsRef = useRef<Set<string>>(new Set());
+  const manuallyChangedViewModeTabsRef = useRef<Set<string>>(new Set());
 
   // UI state
   const [currentView, setCurrentView] = useState<'reader' | 'home' | 'library' | 'settings'>(() => StorageService.getCurrentView());
@@ -152,6 +179,7 @@ export default function App() {
   // File input ref & relocate tracking
   const fileInputRef = useRef<HTMLInputElement>(null);
   const locatingDocIdRef = useRef<string | null>(null);
+  const openFilePickerRef = useRef<() => void>(() => {});
 
   // Current active tab & document
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
@@ -212,7 +240,8 @@ export default function App() {
     if (!isStorageReady) return;
 
     const performAutoSave = () => {
-      const currentScrollTop = activeTabId ? (tabScrollPositionsRef.current[activeTabId] ?? 0) : 0;
+      const remember = settings.rememberLastPosition !== false;
+      const currentScrollTop = activeTabId && remember ? (tabScrollPositionsRef.current[activeTabId] ?? 0) : 0;
 
       setTabs((prevTabs) => {
         const updatedTabs = prevTabs.map((t) =>
@@ -221,14 +250,22 @@ export default function App() {
             : t
         );
 
+        const tabsToSave = remember
+          ? updatedTabs
+          : updatedTabs.map((t) => ({ ...t, scrollTop: 0 }));
+
+        const scrollPositionsToSave = remember
+          ? {
+              ...tabScrollPositionsRef.current,
+              ...(activeTabId ? { [activeTabId]: currentScrollTop } : {}),
+            }
+          : {};
+
         StorageService.autoSave({
           currentView,
           activeTabId,
-          tabs: updatedTabs,
-          scrollPositions: {
-            ...tabScrollPositionsRef.current,
-            ...(activeTabId ? { [activeTabId]: currentScrollTop } : {}),
-          },
+          tabs: tabsToSave,
+          scrollPositions: scrollPositionsToSave,
         });
 
         return updatedTabs;
@@ -304,7 +341,7 @@ export default function App() {
             try {
               const rawOutline = await pdfDoc.getOutline();
               if (rawOutline && rawOutline.length > 0) {
-                outline = await PDFService.parseOutline(rawOutline, pdfDoc);
+                outline = await PDFManager.parseOutline(rawOutline, pdfDoc);
               }
             } catch {}
 
@@ -328,14 +365,15 @@ export default function App() {
 
             setDocuments((prev) => [newDoc, ...prev]);
 
+            const currentDefaults = settingsRef.current;
             const newTab: TabItem = {
               id: `tab-${newDocId}`,
               documentId: newDocId,
               title: newDoc.title,
               filename: newDoc.filename,
               currentPage: 1,
-              zoom: settings.defaultZoom,
-              viewMode: settings.defaultViewMode,
+              zoom: currentDefaults.defaultZoom,
+              viewMode: currentDefaults.defaultViewMode,
             };
             setTabs((prev) => [...prev, newTab]);
             setActiveTabId(newTab.id);
@@ -349,7 +387,7 @@ export default function App() {
       window.electronAPI.rendererReady?.();
       return cleanup;
     }
-  }, [settings.defaultZoom, settings.defaultViewMode]);
+  }, [isStorageReady]);
 
   // Subscribe to Electron window-fullscreen-change events
   useEffect(() => {
@@ -390,79 +428,90 @@ export default function App() {
         }
       }
       if (token) {
-        await window.electronAPI.printPdf(token);
-        return;
+        const printRes = await window.electronAPI.printPdf(token);
+        if (printRes?.success) {
+          return;
+        }
+        // If print was unsuccessful and we have a filePath, re-register token and retry
+        if (activeDocument.filePath && window.electronAPI.openPath) {
+          const freshRes = await window.electronAPI.openPath(activeDocument.filePath);
+          if (freshRes?.token) {
+            const retryRes = await window.electronAPI.printPdf(freshRes.token);
+            if (retryRes?.success) {
+              return;
+            }
+          }
+        }
       }
     }
     window.print();
   }, [activeDocument]);
 
-  // Export current page with notes & highlights overlaid
+  // Export to PDF Modal & execution
   const [exportNotification, setExportNotification] = useState<string | null>(null);
+  const [isExportPdfModalOpen, setIsExportPdfModalOpen] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [exportPdfProgress, setExportPdfProgress] = useState<{ current: number; total: number } | null>(null);
 
-  const handleExportWithNotes = useCallback(async () => {
+  const handleOpenExportModal = useCallback(() => {
     if (!currentPdfDoc || !activeDocument || !activeTab) return;
-    setExportNotification('Exporting page with notes...');
-    try {
-      const res = await exportCurrentPageWithNotes({
-        pdfDoc: currentPdfDoc,
-        pageNumber: activeTab.currentPage,
-        documentTitle: activeDocument.title || activeDocument.filename,
-        notes: notes.filter((n) => n.documentId === activeDocument.id),
-        highlights: highlights.filter((h) => h.documentId === activeDocument.id),
+    setIsExportPdfModalOpen(true);
+  }, [currentPdfDoc, activeDocument, activeTab]);
+
+  const handleExecuteExportPdf = useCallback(
+    async (options: {
+      pageRange: 'all' | 'current';
+      includeNotes: boolean;
+      includeHighlights: boolean;
+    }) => {
+      if (!currentPdfDoc || !activeDocument || !activeTab) return;
+      setIsExportingPdf(true);
+      setExportPdfProgress({
+        current: 0,
+        total: options.pageRange === 'current' ? 1 : activeDocument.totalPages,
       });
 
-      if (res.canceled) {
-        setExportNotification(null);
-        return;
-      }
+      try {
+        const res = await exportDocumentToPdf({
+          pdfDoc: currentPdfDoc,
+          documentTitle: activeDocument.title || activeDocument.filename,
+          notes: notes.filter((n) => n.documentId === activeDocument.id),
+          highlights: highlights.filter((h) => h.documentId === activeDocument.id),
+          pageRange: options.pageRange,
+          currentPage: activeTab.currentPage,
+          includeNotes: options.includeNotes,
+          includeHighlights: options.includeHighlights,
+          rotation: activeTab.rotation ?? 0,
+          pageRotations: activeTab.pageRotations ?? {},
+          onProgress: (current, total) => setExportPdfProgress({ current, total }),
+        });
 
-      if (res.success) {
-        setExportNotification(`Page ${activeTab.currentPage} with notes exported successfully!`);
-        setTimeout(() => setExportNotification(null), 3500);
-      } else {
-        setExportNotification(`Export failed: ${res.error || 'Unknown error'}`);
-        setTimeout(() => setExportNotification(null), 4000);
-      }
-    } catch (err: any) {
-      setExportNotification(`Export failed: ${err?.message || String(err)}`);
-      setTimeout(() => setExportNotification(null), 4000);
-    }
-  }, [currentPdfDoc, activeDocument, activeTab, notes, highlights]);
+        setIsExportPdfModalOpen(false);
 
-  // Keyboard shortcuts listener
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Ctrl + F / Cmd + F for Search
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        setIsSearchOpen((prev) => !prev);
-      }
-      // F11 for Fullscreen
-      if (e.key === 'F11') {
-        e.preventDefault();
-        handleToggleFullscreen();
-      }
-      // Arrow keys for page navigation if not in an input
-      if (
-        document.activeElement?.tagName !== 'INPUT' &&
-        document.activeElement?.tagName !== 'TEXTAREA' &&
-        currentView === 'reader' &&
-        activeDocument
-      ) {
-        if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-          e.preventDefault();
-          handlePageChange(activeTab.currentPage - 1);
-        } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-          e.preventDefault();
-          handlePageChange(activeTab.currentPage + 1);
+        if (res.canceled) {
+          return;
         }
-      }
-    };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentView, activeTab, activeDocument, handleToggleFullscreen]);
+        if (res.success) {
+          setExportNotification('Document exported to PDF successfully!');
+          setTimeout(() => setExportNotification(null), 3500);
+        } else {
+          setExportNotification(`Export failed: ${res.error || 'Unknown error'}`);
+          setTimeout(() => setExportNotification(null), 4000);
+        }
+      } catch (err: any) {
+        setIsExportPdfModalOpen(false);
+        setExportNotification(`Export failed: ${err?.message || String(err)}`);
+        setTimeout(() => setExportNotification(null), 4000);
+      } finally {
+        setIsExportingPdf(false);
+        setExportPdfProgress(null);
+      }
+    },
+    [currentPdfDoc, activeDocument, activeTab, notes, highlights]
+  );
+
+
 
   // Open PDF document lazily when active tab / document changes, and prune inactive documents
   useEffect(() => {
@@ -567,7 +616,7 @@ export default function App() {
             try {
               const rawOutline = await doc.getOutline();
               if (rawOutline && rawOutline.length > 0) {
-                const parsed = await PDFService.parseOutline(rawOutline, doc);
+                const parsed = await PDFManager.parseOutline(rawOutline, doc);
                 setDocumentOutlines((prev) => ({ ...prev, [activeDocument.id]: parsed }));
               } else {
                 setDocumentOutlines((prev) => ({ ...prev, [activeDocument.id]: [] }));
@@ -612,32 +661,46 @@ export default function App() {
       return;
     }
 
-    // Save current scroll position of the old tab
-    setTabs((prev) =>
-      prev.map((t) =>
-        t.id === activeTabId
-          ? {
-              ...t,
-              scrollTop: tabScrollPositionsRef.current[activeTabId] || 0,
-            }
-          : t
-      )
-    );
+    if (settings.rememberLastPosition !== false) {
+      // Save current scroll position of the old tab
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.id === activeTabId
+            ? {
+                ...t,
+                scrollTop: tabScrollPositionsRef.current[activeTabId] || 0,
+              }
+            : t
+        )
+      );
+    }
 
     setActiveTabId(tabId);
     setCurrentView('reader');
-  }, [activeTabId]);
+  }, [activeTabId, settings.rememberLastPosition]);
 
   const handleScrollTopChange = useCallback((top: number) => {
-    if (activeTabId) {
+    if (activeTabId && settings.rememberLastPosition !== false) {
       tabScrollPositionsRef.current[activeTabId] = top;
     }
-  }, [activeTabId]);
+  }, [activeTabId, settings.rememberLastPosition]);
 
   const handleCloseTab = useCallback((tabId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (tabs.length === 1) return; // Keep at least one tab open
     const tabToClose = tabs.find((t) => t.id === tabId);
+    if (tabs.length === 1) {
+      if (tabToClose) {
+        PDFManager.close(tabToClose.documentId);
+      }
+      setTabs([]);
+      setActiveTabId('');
+      setCurrentView('home');
+      StorageService.saveTabs([]);
+      StorageService.saveActiveTabId('');
+      StorageService.flushNow();
+      return;
+    }
+
     const remaining = tabs.filter((t) => t.id !== tabId);
     setTabs(remaining);
 
@@ -655,8 +718,12 @@ export default function App() {
   }, [tabs, activeTabId]);
 
   const handleNewTab = useCallback(() => {
-    setCurrentView('library');
-  }, []);
+    if (currentView === 'library' || documents.length === 0) {
+      openFilePickerRef.current?.();
+    } else {
+      setCurrentView('library');
+    }
+  }, [currentView, documents.length]);
 
   // Helper to activate or create tab
   const activateDocumentTab = useCallback((doc: DocumentItem, targetPage?: number) => {
@@ -678,26 +745,50 @@ export default function App() {
       handleSelectTab(existingTab.id);
       if (typeof targetPage === 'number' && targetPage >= 1) {
         setTabs((prev) =>
-          prev.map((t) => (t.id === existingTab.id ? { ...t, currentPage: targetPage } : t))
+          prev.map((t) => (t.id === existingTab.id ? { ...t, currentPage: targetPage, scrollTop: 0 } : t))
         );
+        tabScrollPositionsRef.current[existingTab.id] = 0;
         setDocuments((prev) =>
           prev.map((d) => (d.id === doc.id ? { ...d, currentPage: targetPage } : d))
         );
+      } else if (settings.rememberLastPosition === false) {
+        // Reopen at page 1, default zoom, default layout, 0 scroll when rememberLastPosition is false
+        const resolved = resolveInitialTabState(settings, doc, null);
+        setTabs((prev) =>
+          prev.map((t) =>
+            t.id === existingTab.id
+              ? {
+                  ...t,
+                  currentPage: resolved.currentPage,
+                  zoom: resolved.zoom,
+                  viewMode: resolved.viewMode,
+                  scrollTop: resolved.scrollTop
+                }
+              : t
+          )
+        );
+        tabScrollPositionsRef.current[existingTab.id] = 0;
       }
     } else {
-      const pageToOpen = typeof targetPage === 'number' && targetPage >= 1 ? targetPage : (doc.currentPage || 1);
+      const explicitState = typeof targetPage === 'number' && targetPage >= 1 ? { currentPage: targetPage, scrollTop: 0 } : null;
+      const resolved = resolveInitialTabState(settings, doc, explicitState);
       const newTab: TabItem = {
         id: `tab-${doc.id}-${Date.now()}`,
         documentId: doc.id,
         title: doc.title,
         filename: doc.filename,
-        currentPage: pageToOpen,
-        zoom: settings.defaultZoom,
-        viewMode: settings.defaultViewMode,
-        scrollTop: 0
+        currentPage: resolved.currentPage,
+        zoom: resolved.zoom,
+        viewMode: resolved.viewMode,
+        scrollTop: explicitState ? 0 : resolved.scrollTop,
+        rotation: resolved.rotation,
+        pageRotations: resolved.pageRotations
       };
       setTabs((prev) => [...prev, newTab]);
       setActiveTabId(newTab.id);
+      if (explicitState || resolved.scrollTop === 0) {
+        tabScrollPositionsRef.current[newTab.id] = 0;
+      }
     }
     setCurrentView('reader');
   }, [tabs, settings, handleSelectTab]);
@@ -797,6 +888,9 @@ export default function App() {
 
   // Zoom change handler
   const handleZoomChange = useCallback((newZoom: number) => {
+    if (activeTabId) {
+      manuallyChangedZoomTabsRef.current.add(activeTabId);
+    }
     setTabs((prev) =>
       prev.map((t) => (t.id === activeTabId ? { ...t, zoom: newZoom } : t))
     );
@@ -804,40 +898,234 @@ export default function App() {
 
   // View mode handler
   const handleViewModeChange = useCallback((mode: 'continuous' | 'single' | 'spread') => {
+    if (activeTabId) {
+      manuallyChangedViewModeTabsRef.current.add(activeTabId);
+    }
     setTabs((prev) =>
       prev.map((t) => (t.id === activeTabId ? { ...t, viewMode: mode } : t))
     );
   }, [activeTabId]);
 
-  // Settings update handler that immediately syncs settings, persists, and updates open tabs
+  // Document & per-page rotation handlers (persisted immediately per tab)
+  const handleRotateDocument = useCallback((delta: 90 | -90) => {
+    if (!activeTabId) return;
+    setTabs((prev) => {
+      const next = prev.map((t) =>
+        t.id === activeTabId ? { ...t, rotation: rotateAngle(t.rotation, delta) } : t
+      );
+      StorageService.saveTabs(next);
+      StorageService.flushNow();
+      return next;
+    });
+  }, [activeTabId]);
+
+  const handleRotatePage = useCallback((delta: 90 | -90) => {
+    if (!activeTabId) return;
+    setTabs((prev) => {
+      const next = prev.map((t) => {
+        if (t.id !== activeTabId) return t;
+        const pageNum = t.currentPage;
+        const prevPageRotations = { ...(t.pageRotations || {}) };
+        const updated = rotateAngle(prevPageRotations[pageNum], delta);
+        if (updated === 0) {
+          delete prevPageRotations[pageNum];
+        } else {
+          prevPageRotations[pageNum] = updated;
+        }
+        return { ...t, pageRotations: prevPageRotations };
+      });
+      StorageService.saveTabs(next);
+      StorageService.flushNow();
+      return next;
+    });
+  }, [activeTabId]);
+
+  const handleResetDocumentRotation = useCallback(() => {
+    if (!activeTabId) return;
+    setTabs((prev) => {
+      const next = prev.map((t) =>
+        t.id === activeTabId ? { ...t, rotation: 0 as const, pageRotations: {} } : t
+      );
+      StorageService.saveTabs(next);
+      StorageService.flushNow();
+      return next;
+    });
+  }, [activeTabId]);
+
+  const handleResetPageRotation = useCallback(() => {
+    if (!activeTabId) return;
+    setTabs((prev) => {
+      const next = prev.map((t) => {
+        if (t.id !== activeTabId) return t;
+        const prevPageRotations = { ...(t.pageRotations || {}) };
+        delete prevPageRotations[t.currentPage];
+        return { ...t, pageRotations: prevPageRotations };
+      });
+      StorageService.saveTabs(next);
+      StorageService.flushNow();
+      return next;
+    });
+  }, [activeTabId]);
+
+  // Measured Fit-to-Width and Fit-to-Page zooms
+  const [fitWidthZoom, setFitWidthZoom] = useState<number>(100);
+  const [fitPageZoom, setFitPageZoom] = useState<number>(100);
+
+  const handleFitZoomChange = useCallback((fw: number, fp: number) => {
+    setFitWidthZoom(fw);
+    setFitPageZoom(fp);
+  }, []);
+
+  const handleFitWidth = useCallback(() => {
+    handleZoomChange(fitWidthZoom);
+  }, [handleZoomChange, fitWidthZoom]);
+
+  const handleFitPage = useCallback(() => {
+    handleZoomChange(fitPageZoom);
+  }, [handleZoomChange, fitPageZoom]);
+
+  // Keyboard shortcuts listener
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl + F / Cmd + F for Search
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setIsSearchOpen((prev) => !prev);
+      }
+      // Ctrl + E / Cmd + E for Export to PDF
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        handleOpenExportModal();
+      }
+      // F11 for Fullscreen
+      if (e.key === 'F11') {
+        e.preventDefault();
+        handleToggleFullscreen();
+      }
+      // Zoom shortcuts: Ctrl/Cmd + '=', '+', '-', '_', '0'
+      if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
+        e.preventDefault();
+        if (activeTab) {
+          handleZoomChange(Math.min(300, (activeTab.zoom || 100) + 15));
+        }
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.key === '-' || e.key === '_')) {
+        e.preventDefault();
+        if (activeTab) {
+          handleZoomChange(Math.max(50, (activeTab.zoom || 100) - 15));
+        }
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+        e.preventDefault();
+        if (activeTab) {
+          handleZoomChange(settings.defaultZoom || 100);
+        }
+      }
+      // Rotation shortcuts: Ctrl/Cmd + Shift + R (CW) / L (CCW)
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && currentView === 'reader' && activeTab) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'r') {
+          e.preventDefault();
+          handleRotateDocument(90);
+        } else if (lower === 'l') {
+          e.preventDefault();
+          handleRotateDocument(-90);
+        }
+      }
+      // Escape to exit distraction-free mode
+      if (e.key === 'Escape' && isDistractionFree) {
+        e.preventDefault();
+        setIsDistractionFree(false);
+      }
+      // Arrow keys for page navigation if not in an input
+      if (
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA' &&
+        currentView === 'reader' &&
+        activeDocument &&
+        activeTab
+      ) {
+        if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          if (activeTab.viewMode === 'spread') {
+            const left = activeTab.currentPage % 2 === 1 ? activeTab.currentPage : Math.max(1, activeTab.currentPage - 1);
+            handlePageChange(Math.max(1, left - 2));
+          } else {
+            handlePageChange(activeTab.currentPage - 1);
+          }
+        } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+          e.preventDefault();
+          if (activeTab.viewMode === 'spread') {
+            const left = activeTab.currentPage % 2 === 1 ? activeTab.currentPage : Math.max(1, activeTab.currentPage - 1);
+            handlePageChange(Math.min(activeDocument.totalPages, left + 2));
+          } else {
+            handlePageChange(activeTab.currentPage + 1);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    currentView,
+    activeTab,
+    activeDocument,
+    handleToggleFullscreen,
+    handleZoomChange,
+    handlePageChange,
+    handleRotateDocument,
+    handleOpenExportModal,
+    isDistractionFree,
+    settings.defaultZoom
+  ]);
+
+  // Settings update handler that immediately syncs settings, persists, and at most updates active tab if not manually changed
   const handleUpdateSettings = useCallback((newVals: Partial<AppSettings>) => {
+    let prevZoom: number | undefined;
+    let prevViewMode: 'continuous' | 'single' | 'spread' | undefined;
+
     setSettings((prev) => {
+      prevZoom = prev.defaultZoom;
+      prevViewMode = prev.defaultViewMode;
       const nextSettings = { ...prev, ...newVals };
       StorageService.saveSettings(nextSettings);
       StorageService.flushNow();
       return nextSettings;
     });
 
-    if (typeof newVals.defaultZoom === 'number') {
-      const newZoom = newVals.defaultZoom;
-      setTabs((prevTabs) =>
-        prevTabs.map((t) => ({
-          ...t,
-          zoom: newZoom,
-        }))
-      );
-    }
+    // Update at most the active tab if it has never been changed manually and still has the previous default
+    setTabs((prevTabs) => {
+      const active = prevTabs.find((t) => t.id === activeTabId);
+      if (!active) return prevTabs;
 
-    if (newVals.defaultViewMode) {
-      const newMode = newVals.defaultViewMode;
-      setTabs((prevTabs) =>
-        prevTabs.map((t) => ({
-          ...t,
-          viewMode: newMode,
-        }))
+      let newZoom = active.zoom;
+      if (
+        typeof newVals.defaultZoom === 'number' &&
+        !manuallyChangedZoomTabsRef.current.has(active.id) &&
+        active.zoom === prevZoom
+      ) {
+        newZoom = newVals.defaultZoom;
+      }
+
+      let newMode = active.viewMode;
+      if (
+        newVals.defaultViewMode &&
+        !manuallyChangedViewModeTabsRef.current.has(active.id) &&
+        active.viewMode === prevViewMode
+      ) {
+        newMode = newVals.defaultViewMode;
+      }
+
+      if (newZoom === active.zoom && newMode === active.viewMode) {
+        return prevTabs;
+      }
+
+      return prevTabs.map((t) =>
+        t.id === activeTabId ? { ...t, zoom: newZoom, viewMode: newMode } : t
       );
-    }
-  }, []);
+    });
+  }, [activeTabId]);
 
   // Bookmark toggle
   const isCurrentPageBookmarked = bookmarks.some(
@@ -877,9 +1165,8 @@ export default function App() {
   }, [activeDocument, activeTab, isCurrentPageBookmarked]);
 
   const handleSelectBookmark = useCallback((bm: Bookmark) => {
-    handleOpenDocument(bm.documentId);
-    handlePageChange(bm.page);
-  }, [handleOpenDocument, handlePageChange]);
+    handleOpenDocument(bm.documentId, bm.page);
+  }, [handleOpenDocument]);
 
   // Notes
   const handleAddNote = useCallback((
@@ -974,7 +1261,7 @@ export default function App() {
       try {
         const rawOutline = await pdfDoc.getOutline();
         if (rawOutline && rawOutline.length > 0) {
-          outline = await PDFService.parseOutline(rawOutline, pdfDoc);
+          outline = await PDFManager.parseOutline(rawOutline, pdfDoc);
         }
       } catch {}
 
@@ -1036,6 +1323,7 @@ export default function App() {
     }
     fileInputRef.current?.click();
   }, [openRegisteredPdf]);
+  openFilePickerRef.current = handleOpenFilePicker;
 
   // File loading (Stream from disk if Electron; Direct bytes if browser)
   const processUploadedFile = useCallback(async (file: File) => {
@@ -1081,7 +1369,7 @@ export default function App() {
       try {
         const rawOutline = await pdfDoc.getOutline();
         if (rawOutline && rawOutline.length > 0) {
-          outline = await PDFService.parseOutline(rawOutline, pdfDoc);
+          outline = await PDFManager.parseOutline(rawOutline, pdfDoc);
         }
       } catch {}
 
@@ -1218,22 +1506,58 @@ export default function App() {
   }, [openRegisteredPdf, processUploadedFile]);
 
   const handleRemoveDocument = useCallback((docId: string) => {
+    const docToRemove = documents.find((d) => d.id === docId);
+    if (docToRemove?.fileUrl?.startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(docToRemove.fileUrl);
+      } catch {}
+    }
     PDFManager.close(docId);
-    setDocuments((prev) => prev.filter((d) => d.id !== docId));
-    setTabs((prev) => prev.filter((t) => t.documentId !== docId));
+
+    setDocuments((prev) => {
+      const nextDocs = prev.filter((d) => d.id !== docId);
+      StorageService.saveDocuments(nextDocs);
+      return nextDocs;
+    });
+
+    setTabs((prevTabs) => {
+      const remainingTabs = prevTabs.filter((t) => t.documentId !== docId);
+      StorageService.saveTabs(remainingTabs);
+
+      if (activeTabId && prevTabs.find((t) => t.id === activeTabId)?.documentId === docId) {
+        if (remainingTabs.length > 0) {
+          setActiveTabId(remainingTabs[0].id);
+          StorageService.saveActiveTabId(remainingTabs[0].id);
+        } else {
+          setActiveTabId('');
+          StorageService.saveActiveTabId('');
+          setCurrentView('home');
+        }
+      }
+      return remainingTabs;
+    });
+
     if (missingFileDocId === docId) {
       setMissingFileDocId(null);
     }
-  }, [missingFileDocId]);
+    StorageService.flushNow();
+  }, [documents, activeTabId, missingFileDocId]);
 
-  const handleClearHistory = () => {
+  const handleClearHistory = async () => {
+    try {
+      if (window.electronAPI?.backupStore) {
+        await window.electronAPI.backupStore();
+      }
+    } catch (e) {
+      console.warn('[App] backupStore failed before reset:', e);
+    }
     PDFManager.closeAll();
     StorageService.resetAll();
     window.electronAPI?.clearRecentDocuments?.();
     window.location.reload();
   };
 
-  const handleExportNotes = () => {
+  const handleExportNotes = async () => {
     const exportData = {
       app: 'VELA PDF Reader',
       exportedAt: new Date().toISOString(),
@@ -1242,15 +1566,47 @@ export default function App() {
       notes,
       highlights
     };
-    const blob = new Blob([JSON.stringify(exportData, null, 2)], {
-      type: 'application/json'
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `vela-reading-notes-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const jsonString = JSON.stringify(exportData, null, 2);
+    const today = new Date().toISOString().slice(0, 10);
+    const defaultName = `vela-reading-notes-${today}.json`;
+
+    if (window.electronAPI?.exportAnnotations) {
+      try {
+        const res = await window.electronAPI.exportAnnotations(jsonString, defaultName);
+        if (res.canceled) {
+          return;
+        }
+        if (res.ok) {
+          setExportNotification('Annotations exported successfully!');
+          setTimeout(() => setExportNotification(null), 3500);
+        } else {
+          setExportNotification(`Export failed: ${res.error || 'Unknown error'}`);
+          setTimeout(() => setExportNotification(null), 3500);
+        }
+      } catch (err: any) {
+        setExportNotification(`Export failed: ${err?.message || 'Unknown error'}`);
+        setTimeout(() => setExportNotification(null), 3500);
+      }
+      return;
+    }
+
+    // Web browser fallback: Blob + <a download>
+    try {
+      const blob = new Blob([jsonString], {
+        type: 'application/json'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = defaultName;
+      a.click();
+      URL.revokeObjectURL(url);
+      setExportNotification('Annotations exported successfully!');
+      setTimeout(() => setExportNotification(null), 3500);
+    } catch (err: any) {
+      setExportNotification(`Export failed: ${err?.message || 'Unknown error'}`);
+      setTimeout(() => setExportNotification(null), 3500);
+    }
   };
 
   const handleExportAllNotesMarkdown = useCallback(async () => {
@@ -1333,7 +1689,17 @@ export default function App() {
         {!isDistractionFree && (
           <Sidebar
             currentView={currentView}
-            onNavigate={(view) => setCurrentView(view)}
+            onNavigate={(view) => {
+              if (view === 'reader' && tabs.length === 0) {
+                if (documents.length > 0) {
+                  activateDocumentTab(documents[0]);
+                } else {
+                  setCurrentView('home');
+                }
+                return;
+              }
+              setCurrentView(view);
+            }}
             onOpenFileClick={handleOpenFilePicker}
             onOpenSearch={() => setIsSearchOpen(true)}
             recentDocuments={documents}
@@ -1384,7 +1750,7 @@ export default function App() {
           </Suspense>
         )}
 
-        {currentView === 'reader' && activeDocument && (
+        {currentView === 'reader' && activeDocument && activeTab && (
           <main className="flex-1 flex flex-col overflow-hidden relative">
             {/* Top Reader Toolbar */}
             <ReaderToolbar
@@ -1393,12 +1759,14 @@ export default function App() {
               onPageChange={handlePageChange}
               zoom={activeTab.zoom}
               onZoomChange={handleZoomChange}
+              onFitWidth={handleFitWidth}
+              onFitPage={handleFitPage}
               viewMode={activeTab.viewMode}
               onViewModeChange={handleViewModeChange}
               isBookmarked={isCurrentPageBookmarked}
               onToggleBookmark={handleToggleBookmark}
               onPrint={handlePrint}
-              onExportWithNotes={handleExportWithNotes}
+              onExportWithNotes={handleOpenExportModal}
               isRightPanelOpen={isRightPanelOpen}
               onToggleRightPanel={() => setIsRightPanelOpen(!isRightPanelOpen)}
               isDistractionFree={isDistractionFree}
@@ -1407,6 +1775,16 @@ export default function App() {
               onSelectHighlightColor={setActiveHighlightColor}
               isHighlighterActive={isHighlighterActive}
               onToggleHighlighter={() => setIsHighlighterActive(!isHighlighterActive)}
+              rotation={activeTab.rotation ?? 0}
+              currentPageRotation={getEffectivePageRotation(
+                activeTab.rotation,
+                activeTab.pageRotations,
+                activeTab.currentPage
+              )}
+              onRotateDocument={handleRotateDocument}
+              onRotatePage={handleRotatePage}
+              onResetDocumentRotation={handleResetDocumentRotation}
+              onResetPageRotation={handleResetPageRotation}
             />
 
             {/* Reader Center Layout: Thumbnails | DocumentViewer | RightPanel */}
@@ -1418,6 +1796,10 @@ export default function App() {
                   currentPage={activeTab.currentPage}
                   onSelectPage={handlePageChange}
                   pdfDoc={currentPdfDoc}
+                  paperTone={settings.paperTone}
+                  smoothScrolling={settings.smoothScrolling}
+                  rotation={activeTab.rotation ?? 0}
+                  pageRotations={activeTab.pageRotations ?? {}}
                 />
               )}
 
@@ -1428,13 +1810,18 @@ export default function App() {
                 currentPage={activeTab.currentPage}
                 onPageChange={handlePageChange}
                 zoom={activeTab.zoom}
+                onFitZoomChange={handleFitZoomChange}
                 viewMode={activeTab.viewMode}
                 paperTone={settings.paperTone}
+                smoothScrolling={settings.smoothScrolling}
                 highlights={highlights.filter((h) => h.documentId === activeDocument.id)}
                 onAddHighlight={handleAddHighlight}
-                onAddNoteFromSelection={(page, text) =>
-                  handleAddNote(page, `"${text}"`, 'indigo')
-                }
+                onAddNoteFromSelection={(page, text) => {
+                  handleAddNote(page, `"${text}"`, 'indigo');
+                  setIsRightPanelOpen(true);
+                  setExportNotification('Note created from selection');
+                  setTimeout(() => setExportNotification(null), 3000);
+                }}
                 activeHighlightColor={activeHighlightColor}
                 isHighlighterActive={isHighlighterActive}
                 isDistractionFree={isDistractionFree}
@@ -1452,6 +1839,8 @@ export default function App() {
                 onRemoveMissingFile={() => handleRemoveDocument(activeDocument.id)}
                 initialScrollTop={activeTab.scrollTop ?? tabScrollPositionsRef.current[activeTab.id] ?? 0}
                 onScrollTopChange={handleScrollTopChange}
+                rotation={activeTab.rotation ?? 0}
+                pageRotations={activeTab.pageRotations ?? {}}
               />
 
               {/* Right Document Info / Outline / Notes / Highlights Panel */}
@@ -1467,23 +1856,11 @@ export default function App() {
                     onAddNote={handleAddNote}
                     onDeleteNote={handleDeleteNote}
                     onDeleteHighlight={handleDeleteHighlight}
-                    onExportWithNotes={handleExportWithNotes}
+                    onExportWithNotes={handleOpenExportModal}
                   />
                 </Suspense>
               )}
             </div>
-
-            {/* Export Notification Toast */}
-            {exportNotification && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="absolute bottom-12 right-6 z-50 px-3.5 py-2 rounded-lg bg-[#141924] border border-accent-500/40 text-slate-200 text-xs shadow-2xl flex items-center gap-2 pointer-events-none"
-              >
-                <div className="w-2 h-2 rounded-full bg-accent-400 animate-pulse" />
-                <span>{exportNotification}</span>
-              </div>
-            )}
 
             {/* Bottom Status Bar */}
             <StatusBar
@@ -1500,14 +1877,49 @@ export default function App() {
         )}
       </div>
 
+      {/* Export Notification Toast */}
+      {exportNotification && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-12 right-6 z-50 px-3.5 py-2 rounded-lg bg-[#141924] border border-accent-500/40 text-slate-200 text-xs shadow-2xl flex items-center gap-2 pointer-events-none"
+        >
+          <div className="w-2 h-2 rounded-full bg-accent-400 animate-pulse" />
+          <span>{exportNotification}</span>
+        </div>
+      )}
+
       {/* Ctrl + F Search Modal with Real PDF In-Document Text Search */}
       <SearchModal
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
-        onNavigateToMatch={(p) => handlePageChange(p)}
+        onNavigateToMatch={(p) => {
+          if (tabs.length === 0 && documents.length > 0) {
+            activateDocumentTab(documents[0], p);
+            return;
+          }
+          setCurrentView('reader');
+          handlePageChange(p);
+        }}
         pdfDoc={currentPdfDoc}
         onSearchStateChange={handleSearchStateChange}
       />
+
+      {/* Export to PDF Modal */}
+      {activeDocument && (
+        <ExportToPdfModal
+          isOpen={isExportPdfModalOpen}
+          onClose={() => setIsExportPdfModalOpen(false)}
+          documentTitle={activeDocument.title || activeDocument.filename}
+          currentPage={activeTab?.currentPage || 1}
+          totalPages={activeDocument.totalPages}
+          notesCount={notes.filter((n) => n.documentId === activeDocument.id).length}
+          highlightsCount={highlights.filter((h) => h.documentId === activeDocument.id).length}
+          onExport={handleExecuteExportPdf}
+          isExporting={isExportingPdf}
+          progress={exportPdfProgress}
+        />
+      )}
     </div>
   );
 }

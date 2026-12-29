@@ -15,6 +15,8 @@ export interface DocumentItem {
   isUserUploaded?: boolean;
 }
 
+export type RotationAngle = 0 | 90 | 180 | 270;
+
 export interface TabItem {
   id: string;
   documentId: string;
@@ -24,6 +26,8 @@ export interface TabItem {
   zoom: number;
   viewMode: 'continuous' | 'single' | 'spread';
   scrollTop?: number;
+  rotation?: RotationAngle;
+  pageRotations?: Record<number, RotationAngle>;
 }
 
 export interface SearchMatch {
@@ -78,6 +82,4 @@ export interface AppSettings {
   defaultViewMode: 'continuous' | 'single' | 'spread';
   smoothScrolling: boolean;
   rememberLastPosition: boolean;
-  distractionFree: boolean;
-  uiScale: number;
 }

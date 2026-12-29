@@ -13,7 +13,7 @@ import {
   MessageSquare,
   ArrowRight,
   Filter,
-  X
+  X,
 } from 'lucide-react';
 
 interface LibraryScreenProps {

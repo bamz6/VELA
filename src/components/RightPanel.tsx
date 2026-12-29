@@ -237,6 +237,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                                 ? '#10b981'
                                 : n.color === 'rose'
                                 ? '#f43f5e'
+                                : n.color === 'purple'
+                                ? '#c084fc'
                                 : '#818cf8'
                           }}
                         />
@@ -267,7 +269,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     <div className="text-[11px] text-slate-400 flex items-center justify-between">
                       <span>Add Note for Page {currentPage}</span>
                       <div className="flex gap-1">
-                        {(['indigo', 'amber', 'emerald', 'rose'] as const).map((c) => (
+                        {(['indigo', 'amber', 'emerald', 'rose', 'purple'] as const).map((c) => (
                           <button
                             key={c}
                             onClick={() => setNewNoteColor(c)}
@@ -283,6 +285,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                                   ? '#10b981'
                                   : c === 'rose'
                                   ? '#f43f5e'
+                                  : c === 'purple'
+                                  ? '#c084fc'
                                   : '#818cf8'
                             }}
                           />
@@ -335,7 +339,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   <button
                     onClick={onExportWithNotes}
                     className="flex items-center gap-1 px-2 py-1 bg-white/[0.06] hover:bg-white/[0.1] text-slate-300 hover:text-white rounded text-xs transition-colors"
-                    title="Export current page with notes as PDF"
+                    title="Export to PDF (with highlights & notes)"
+                    aria-label="Export to PDF"
                   >
                     <FileDown className="w-3 h-3 text-accent-400" />
                     <span>Export</span>
@@ -356,7 +361,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 <div className="text-[11px] text-slate-400 flex items-center justify-between">
                   <span>Note for Page {currentPage}</span>
                   <div className="flex gap-1">
-                    {(['indigo', 'amber', 'emerald', 'rose'] as const).map((c) => (
+                    {(['indigo', 'amber', 'emerald', 'rose', 'purple'] as const).map((c) => (
                       <button
                         key={c}
                         onClick={() => setNewNoteColor(c)}
@@ -372,6 +377,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                               ? '#10b981'
                               : c === 'rose'
                               ? '#f43f5e'
+                              : c === 'purple'
+                              ? '#c084fc'
                               : '#818cf8'
                         }}
                       />
@@ -422,6 +429,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                               ? '#10b981'
                               : n.color === 'rose'
                               ? '#f43f5e'
+                              : n.color === 'purple'
+                              ? '#c084fc'
                               : '#818cf8'
                         }}
                       />
@@ -454,6 +463,17 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               <span className="text-xs font-semibold text-slate-300">
                 Highlights ({highlights.length})
               </span>
+              {onExportWithNotes && (
+                <button
+                  onClick={onExportWithNotes}
+                  className="flex items-center gap-1 px-2 py-1 bg-white/[0.06] hover:bg-white/[0.1] text-slate-300 hover:text-white rounded text-xs transition-colors"
+                  title="Export to PDF (with highlights & notes)"
+                  aria-label="Export to PDF"
+                >
+                  <FileDown className="w-3 h-3 text-accent-400" />
+                  <span>Export</span>
+                </button>
+              )}
             </div>
 
             <div className="flex flex-col gap-2">
